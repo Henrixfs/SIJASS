@@ -788,6 +788,7 @@ components:
       type: object
       properties:
         corpus: { enum: [ejemplo, aprobado] }
+        redaccionActiva: { type: boolean, description: 'Las consultas se envían a un proveedor de modelo de lenguaje (ADR-019); la interfaz lo avisa antes de preguntar' }
         nombre: { type: string }
         documentos: { type: array, items: { type: object, properties: { id: { type: string }, titulo: { type: string }, version: { type: string }, estado: { enum: [ejemplo, aprobado] }, paginas: { type: integer } } } }
     RespuestaAsistente:
@@ -804,6 +805,25 @@ components:
           items:
             type: object
             properties: { documentoId: { type: string }, documento: { type: string }, version: { type: string }, pagina: { type: integer }, fragmento: { type: string } }
+        redaccion:
+          enum: [generada, sin-informacion, fuera-de-tema, omitida, no-disponible]
+          description: Solo si la consulta usó el proveedor. `sin-informacion` el modelo declaró que la base no responde; `fuera-de-tema` además declaró que la pregunta no trata de agua, saneamiento ni la JASS (el mensaje es fijo); `omitida` la propuesta no superó la verificación; `no-disponible` fallo, rechazo, plazo o límite. En las dos últimas el resto es el de la búsqueda local
+        explicacion:
+          type: object
+          description: Solo con `redaccion` `generada`. Texto generado por un modelo de lenguaje y verificado contra las citas; se muestra aparte y rotulado
+          required: [modelo, frases]
+          properties:
+            modelo: { type: string, example: gemini-3.5-flash-lite }
+            frases:
+              type: array
+              minItems: 1
+              maxItems: 4
+              items:
+                type: object
+                required: [texto, citas]
+                properties:
+                  texto: { type: string, maxLength: 300 }
+                  citas: { type: array, minItems: 1, maxItems: 3, items: { type: integer, minimum: 1, maximum: 3 }, description: Posiciones (desde 1) en `citas` }
 
     NuevaIncidencia:
       type: object

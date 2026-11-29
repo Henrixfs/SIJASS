@@ -4,13 +4,15 @@
  */
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, test } from '../marco.js';
 import { strict as assert } from 'node:assert';
 import { validarManifiesto } from '../../dominio/asistente/corpus.js';
-import { SECRETO_PRUEBAS } from '../entorno-acceso.js';
+import { ProveedorGemini } from '../../infraestructura/proveedor-gemini.js';
+import { nuevaClave, SECRETO_PRUEBAS } from '../entorno-acceso.js';
 import { crearPool, obtenerDatabaseUrl } from './entorno.js';
 import { crearMundo, type Mundo } from './entorno-api.js';
 
@@ -230,6 +232,146 @@ describe('API — límite sanitario en las citas y aislamiento entre JASS', () =
         assert.doesNotMatch(respuesta.texto, /MARCADOR_|dosificaci[oó]n/);
       }
     }
+  });
+});
+
+/** Servidor local que hace de proveedor: guarda lo recibido y responde según el modo. */
+async function proveedorFalso() {
+  const recibidas: Array<{ cabeceras: IncomingHttpHeaders; cuerpo: string }> = [];
+  const estado = { modo: 'explica' as 'explica' | 'no-sabe' | 'error' | 'colgado' };
+  const pendientes: ServerResponse[] = [];
+  const servidor = createServer((peticion, respuesta) => {
+    let cuerpo = '';
+    peticion.setEncoding('utf8');
+    peticion.on('data', (parte: string) => (cuerpo += parte));
+    peticion.on('end', () => {
+      recibidas.push({ cabeceras: peticion.headers, cuerpo });
+      if (estado.modo === 'colgado') return void pendientes.push(respuesta);
+      if (estado.modo === 'error') return void respuesta.writeHead(500).end('{}');
+      const propuesta = estado.modo === 'no-sabe'
+        ? { suficiente: false, frases: [] }
+        : { suficiente: true, frases: [{ texto: 'Compare el color con la escala del comparador inmediatamente.', citas: [2] }] };
+      respuesta
+        .writeHead(200, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify({ status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(propuesta) }] }] }));
+    });
+  });
+  await new Promise<void>((listo) => servidor.listen(0, '127.0.0.1', listo));
+  const { port } = servidor.address() as { port: number };
+  return {
+    url: `http://127.0.0.1:${port}/v1beta/interactions`,
+    recibidas,
+    estado,
+    async cerrar() {
+      for (const respuesta of pendientes) respuesta.destroy();
+      servidor.closeAllConnections();
+      await new Promise((listo) => servidor.close(listo));
+    },
+  };
+}
+
+describe('API — asistente con proveedor de modelo (servidor falso local, s2d)', () => {
+  const pool = crearPool();
+  const CLAVE_PROVEEDOR = 'clave-de-prueba-del-proveedor';
+  const DPD = '¿Cómo se hace la lectura con el comparador DPD?';
+  const INALCANZABLE = 'http://127.0.0.1:1/v1beta/interactions';
+  const registros: string[] = [];
+  let m: Mundo;
+  let falso: Awaited<ReturnType<typeof proveedorFalso>>;
+  let actual: ProveedorGemini;
+  /** Un adaptador nuevo por prueba: la pausa y los límites no pasan de una a otra. */
+  const renovar = (url = falso.url) => {
+    actual = new ProveedorGemini({ clave: CLAVE_PROVEEDOR, url, registrar: (x) => registros.push(x) });
+  };
+  before(async () => {
+    falso = await proveedorFalso();
+    renovar();
+    m = await crearMundo(pool, undefined, undefined, undefined, { redactar: (s) => actual.redactar(s) });
+  });
+  after(async () => {
+    await m.api.cerrar();
+    await falso.cerrar();
+    await pool.end();
+  });
+
+  test('200 con explicación verificada, citas literales y aviso de redacción activa', async () => {
+    falso.estado.modo = 'explica';
+    renovar();
+    assert.equal((await m.api.peticion('GET', '/v1/asistente/documentos', { token: m.token.operadorA })).cuerpo.redaccionActiva, true);
+    const r = await preguntar(m, m.token.operadorA, DPD);
+    assert.equal(r.estado, 200);
+    assert.equal(r.cuerpo.redaccion, 'generada');
+    assert.deepEqual(r.cuerpo.explicacion, { modelo: 'gemini-3.5-flash-lite', frases: [{ texto: 'Compare el color con la escala del comparador inmediatamente.', citas: [1] }] });
+    assert.deepEqual(r.cuerpo.citas.map((c: { documentoId: string; pagina: number }) => [c.documentoId, c.pagina]), [['ejemplo-lectura-dpd', 2]]);
+    assert.ok(!r.texto.includes(CLAVE_PROVEEDOR));
+  });
+
+  test('lo que sale: ningún dato personal sembrado, identificador, token, título ni responsable', async () => {
+    falso.estado.modo = 'no-sabe';
+    renovar();
+    falso.recibidas.length = 0;
+    const dni = m.esc.asociadoA1.cuenta.documento;
+    const pregunta = `¿Cómo explica Rosa Quispe, DNI ${dni}, correo rosa.quispe@correo.pe, teléfono 987 654 321, clave rio-luna-maiz, la lectura con el comparador DPD?`;
+    const r = await preguntar(m, m.token.tesoreroA, pregunta);
+    assert.equal(r.cuerpo.estado, 'sin-evidencia');
+    assert.equal(r.cuerpo.redaccion, 'sin-informacion');
+    assert.deepEqual(r.cuerpo.citas, []);
+    assert.equal(falso.recibidas.length, 1);
+    const [{ cabeceras, cuerpo }] = falso.recibidas;
+    assert.equal(cabeceras['x-goog-api-key'], CLAVE_PROVEEDOR);
+    assert.equal(cabeceras.authorization, undefined);
+    assert.equal(cabeceras.cookie, undefined);
+    const prohibidos = ['Rosa', 'Quispe', 'quispe', dni, 'correo.pe', '987 654', 'rio-luna-maiz', m.esc.jassA, m.esc.tesoreroA.documento, m.token.tesoreroA, 'Sin aprobar', 'EJEMPLO —', 'ejemplo-lectura-dpd', '0.1-ejemplo', 'Tesorero A', 'JASS A'];
+    for (const secreto of prohibidos) assert.ok(!cuerpo.includes(secreto), `salió «${secreto}»`);
+    const enviado = JSON.parse(cuerpo);
+    assert.equal(enviado.store, false);
+    assert.equal(enviado.tools, undefined);
+    assert.match(JSON.parse(enviado.input).pregunta, /la lectura con el comparador DPD\?$/);
+
+    const { rows } = await pool.query(
+      "SELECT detalle FROM evento_auditoria WHERE jass_id = $1 AND accion = 'asistente.consulta' AND detalle->>'redaccion' = 'sin-informacion'",
+      [m.esc.jassA],
+    );
+    assert.ok(rows.length >= 1);
+    assert.deepEqual(Object.keys(rows[0].detalle).sort(), ['citas', 'corpus', 'estado', 'redaccion']);
+  });
+
+  test('proveedor con error, colgado o inalcanzable: 200 con el resultado local en 9 s o menos', async () => {
+    for (const [modo, url] of [['error', undefined], ['colgado', undefined], ['error', INALCANZABLE]] as const) {
+      falso.estado.modo = modo;
+      renovar(url);
+      const caso = url ?? modo;
+      const inicio = Date.now();
+      const r = await preguntar(m, m.token.operadorA, DPD);
+      assert.equal(r.estado, 200, caso);
+      assert.equal(r.cuerpo.estado, 'respondida', caso);
+      assert.equal(r.cuerpo.redaccion, 'no-disponible', caso);
+      assert.ok(r.cuerpo.citas.length >= 1, caso);
+      assert.equal(r.cuerpo.explicacion, undefined, caso);
+      assert.ok(Date.now() - inicio <= 9000, `${caso}: ${Date.now() - inicio} ms`);
+    }
+    assert.ok(registros.length >= 3);
+    for (const registro of registros) assert.ok(!registro.includes(CLAVE_PROVEEDOR) && !registro.includes('comparador'), registro);
+  });
+
+  test('con el proveedor caído, registrar y consultar mediciones funciona igual', async () => {
+    renovar(INALCANZABLE);
+    const reservorio = (await m.api.peticion('POST', '/v1/reservorios', { token: m.token.consejoA, cuerpo: { nombre: 'Sin proveedor' } })).cuerpo.id;
+    const lectura = { reservorioId: reservorio, metodo: 'comparador-dpd', valor: 0.65, unidad: 'mg/L', tomadaEn: '2026-11-19T09:00:00-05:00' };
+    const alta = await m.api.peticion('POST', '/v1/mediciones', { token: m.token.operadorA, cuerpo: lectura, cabeceras: { 'Idempotency-Key': nuevaClave() } });
+    assert.equal(alta.estado, 201, alta.texto);
+    const historial = await m.api.peticion('GET', `/v1/reservorios/${reservorio}/mediciones`, { token: m.token.operadorA });
+    assert.equal(historial.estado, 200, historial.texto);
+    assert.deepEqual(historial.cuerpo.mediciones.map((x: { valor: number }) => x.valor), [0.65]);
+  });
+
+  test('ni el asociado ni un pedido de dosis provocan solicitudes al proveedor', async () => {
+    falso.estado.modo = 'explica';
+    renovar();
+    falso.recibidas.length = 0;
+    assert.equal((await preguntar(m, m.token.asociadoA1, DPD)).estado, 403);
+    assert.equal((await preguntar(m, m.token.operadorA, '¿Cuánto cloro agrego?')).cuerpo.estado, 'fuera-de-alcance');
+    assert.equal(falso.recibidas.length, 0);
   });
 });
 

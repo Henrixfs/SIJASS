@@ -396,6 +396,12 @@
 .v3 .jass-c > div > .cu { position: relative; }
 .v3 .citas-v3 { list-style: none; }
 .v3 .mensaje-asis { margin-top: 10px; font-size: 16px; }
+/* Asistente con modelo de lenguaje (s2d): aviso de envío, explicación generada y aviso de no disponible. */
+.v3 .nota-ia { background: #E3F4F1; color: #0C4F5A; }
+.v3 .explica { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; padding: 16px 20px; border: 1.5px dashed #6F8B90; border-radius: 20px; overflow-wrap: anywhere; }
+.v3 .explica p { font-size: 18px; }
+.v3 .explica small { font-weight: 800; color: var(--teal); white-space: nowrap; }
+.v3 .nota-r { margin-bottom: 12px; padding: 10px 14px; border-radius: 14px; background: var(--av); color: #6A4204; font-weight: 700; }
 .v3 .lista-m h2 { font-size: 17px; padding: 10px 0 2px; display: flex; align-items: center; justify-content: space-between; }
 .v3 .cab-m h1 { font-size: 28px; line-height: 1.1; }
 .v3 .p-tit h1 { flex: 1; font-size: 23px; }

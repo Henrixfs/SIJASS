@@ -32,7 +32,8 @@ import {
   RegistrarIncidencia,
   SubirFotoIncidencia,
 } from './incidencias.js';
-import { ConsultarAsistente, ListarDocumentosAsistente, type RedactorRespuesta } from './asistente.js';
+import { ConsultarAsistente, ListarDocumentosAsistente, type ProveedorLLM } from './asistente.js';
+import { motivoSinRedaccion } from '../dominio/asistente/contexto.js';
 import type { Corpus } from '../dominio/asistente/corpus.js';
 import type { UnidadDeTrabajo } from '../dominio/puertos.js';
 
@@ -92,12 +93,12 @@ export interface Casos {
 }
 
 /**
- * @param corpus corpus validado del asistente documental (s1d); `redactor` es el punto de
- *   incorporación opcional del proveedor de modelo de lenguaje.
+ * @param corpus corpus validado del asistente documental (s1d); `proveedor` es el modelo de
+ *   lenguaje opcional (s2d), que solo se usa si la base puede enviarse.
  * @param unidadMediciones unidad de trabajo del módulo de mediciones (distinta de la de acceso:
  *   un módulo no escribe las tablas de otro, diseño interno §1).
  */
-export function construirCasos(d: DependenciasAcceso, unidadMediciones: UnidadDeTrabajo, corpus: Corpus, redactor?: RedactorRespuesta): Casos {
+export function construirCasos(d: DependenciasAcceso, unidadMediciones: UnidadDeTrabajo, corpus: Corpus, proveedor?: ProveedorLLM): Casos {
   return {
     autenticar: new AutenticarUsuario(d),
     renovar: new RenovarSesion(d),
@@ -135,8 +136,8 @@ export function construirCasos(d: DependenciasAcceso, unidadMediciones: UnidadDe
     registrarMedicion: new RegistrarMedicionAutorizada(new RegistrarMedicion({ unidadDeTrabajo: unidadMediciones, reloj: d.reloj, ids: d.ids })),
     historial: new ConsultarHistorial(unidadMediciones),
     catalogo: new ConsultarCatalogo(),
-    asistente: new ConsultarAsistente(d, corpus, redactor),
-    documentosAsistente: new ListarDocumentosAsistente(corpus),
+    asistente: new ConsultarAsistente(d, corpus, proveedor),
+    documentosAsistente: new ListarDocumentosAsistente(corpus, proveedor !== undefined && motivoSinRedaccion(corpus) === undefined),
     salud: new ConsultarSalud(d.unidadDeTrabajo),
     registrarIncidencia: new RegistrarIncidencia(d),
     listarIncidencias: new ListarIncidencias(d),

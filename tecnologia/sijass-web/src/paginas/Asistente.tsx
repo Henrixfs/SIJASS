@@ -19,18 +19,28 @@ interface Respuesta {
   mensaje: string;
   respuesta?: string;
   citas: Cita[];
+  redaccion?: 'generada' | 'sin-informacion' | 'fuera-de-tema' | 'omitida' | 'no-disponible';
+  explicacion?: { modelo: string; frases: Array<{ texto: string; citas: number[] }> };
 }
 interface Documentos {
   corpus: 'ejemplo' | 'aprobado';
+  redaccionActiva?: boolean;
   nombre: string;
   documentos: Array<{ id: string; titulo: string; version: string; estado: string; paginas: number }>;
 }
 
 const SUGERIDAS = ['¿Cómo se mide el cloro residual con un comparador DPD?', '¿Qué hago si hay una fuga de agua?'];
 
+function tituloSinRespuesta({ estado, redaccion }: Respuesta): string {
+  if (estado === 'fuera-de-alcance') return 'Fuera de alcance';
+  if (redaccion === 'fuera-de-tema') return 'Pregunta fuera del tema';
+  return redaccion === 'sin-informacion' ? 'No hay información en los documentos' : 'No encontré evidencia suficiente';
+}
+
 /**
- * Asistente documental (maqueta v3). Respuestas extractivas con documento, versión y página, o la
- * abstención. Todo se muestra como texto. No calcula dosis ni dictamina la calidad del agua.
+ * Asistente documental (maqueta v3). Citas literales con documento, versión y página, o la
+ * abstención; si el servidor usa un modelo de lenguaje, su explicación va aparte y rotulada.
+ * Todo se muestra como texto. No calcula dosis ni dictamina la calidad del agua.
  */
 export function Asistente() {
   const { api } = useApp();
@@ -64,6 +74,7 @@ export function Asistente() {
     <>
       <TituloVista titulo="Asistente documental" sub="Responde con citas de los documentos, o dice que no sabe" />
       {esEjemplo && <p className="alerta" role="note" data-testid="aviso-corpus-ejemplo"><Ic n="shield" />Documentos de EJEMPLO, no aprobados: no los uses como procedimiento.</p>}
+      {documentos.datos?.redaccionActiva && <p className="alerta nota-ia" role="note" data-testid="aviso-envio-ia"><Ic n="shield" />Tu pregunta se envía a Google (Gemini) para redactar la respuesta. No escribas nombres, DNI ni otros datos personales.</p>}
       <div className="asis">
         <div className="asis-i">
           <form className="campo grande-c" aria-label="Consultar al asistente" onSubmit={(e: FormEvent) => { e.preventDefault(); void consultar(pregunta); }}>
@@ -82,6 +93,13 @@ export function Asistente() {
             )}
             {respuesta && (
               <div data-testid="respuesta" data-estado={respuesta.estado}>
+                {respuesta.redaccion === 'no-disponible' && <p className="nota-r" role="status" data-testid="aviso-sin-ia">La redacción con IA no está disponible ahora; esto es el resultado de la búsqueda en los documentos.</p>}
+                {respuesta.explicacion && (
+                  <section className="explica" aria-label="Respuesta redactada con IA" data-testid="explicacion">
+                    <span className="sobre-r">Redactado con IA · compruébalo en las citas</span>
+                    {respuesta.explicacion.frases.map((f, n) => <p key={n}>{f.texto} <small>{f.citas.map((c) => `[${c}]`).join(' ')}</small></p>)}
+                  </section>
+                )}
                 {respuesta.estado === 'respondida' ? (
                   <>
                     <span className="sobre-r">Respuesta con citas</span>
@@ -97,7 +115,7 @@ export function Asistente() {
                 ) : (
                   <div className="vacio-r">
                     <Ic n={respuesta.estado === 'sin-evidencia' ? 'gota' : 'shield'} className="grande" />
-                    <b>{respuesta.estado === 'sin-evidencia' ? 'No encontré evidencia suficiente' : 'Fuera de alcance'}</b>
+                    <b>{tituloSinRespuesta(respuesta)}</b>
                     <p data-testid="mensaje-asistente">{respuesta.mensaje}</p>
                   </div>
                 )}

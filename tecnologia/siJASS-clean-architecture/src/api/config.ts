@@ -1,4 +1,12 @@
 import { fileURLToPath } from 'node:url';
+import { MAX_DIARIO_POR_DEFECTO, MODELO_GEMINI_POR_DEFECTO } from '../infraestructura/proveedor-gemini.js';
+
+/** Proveedor de modelo de lenguaje elegido (s2d). Sin `clave` la API arranca y no lo usa. */
+export interface ConfiguracionLlm {
+  readonly clave: string | undefined;
+  readonly modelo: string;
+  readonly maxDiario: number;
+}
 
 /**
  * Configuración de la API leída del entorno (design.md D2). La API **no arranca** sin un
@@ -20,6 +28,21 @@ export interface ConfiguracionApi {
   readonly confiarEnProxy: boolean;
   /** Redis para la caché del listado del padrón (s2c); sin él la API funciona sin caché. */
   readonly redisUrl: string | undefined;
+  /** Redacción del asistente con un modelo de lenguaje (s2d, ADR-019); `undefined` = solo citas. */
+  readonly llm: ConfiguracionLlm | undefined;
+}
+
+/** Solo las variables propias de SIJASS: un `GEMINI_API_KEY` del equipo no activa nada. Ningún error repite valores. */
+function leerLlm(env: NodeJS.ProcessEnv): ConfiguracionLlm | undefined {
+  const proveedor = (env.ASISTENTE_LLM_PROVEEDOR ?? '').trim();
+  if (proveedor === '') return undefined;
+  if (proveedor !== 'gemini') throw new Error('ASISTENTE_LLM_PROVEEDOR no admitido: use «gemini» o déjelo vacío.');
+  const modelo = (env.ASISTENTE_LLM_MODELO ?? '').trim() || MODELO_GEMINI_POR_DEFECTO;
+  if (!/^[a-z0-9.-]{1,80}$/.test(modelo)) throw new Error('ASISTENTE_LLM_MODELO inválido: se espera un nombre de modelo como gemini-3.5-flash-lite.');
+  const tope = (env.ASISTENTE_LLM_MAX_DIARIO ?? '').trim();
+  const maxDiario = tope === '' ? MAX_DIARIO_POR_DEFECTO : Number(tope);
+  if (!Number.isInteger(maxDiario) || maxDiario < 1 || maxDiario > 100_000) throw new Error('ASISTENTE_LLM_MAX_DIARIO inválido: entero de 1 a 100000.');
+  return { clave: (env.ASISTENTE_LLM_API_KEY ?? '').trim() || undefined, modelo, maxDiario };
 }
 
 /** Valida la dirección sin repetirla en el error: lleva la clave de Redis. */
@@ -52,5 +75,5 @@ export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configu
   const confiarEnProxy = (env.TRUST_PROXY ?? '').trim() === '1';
   const archivoOpenapi = (env.OPENAPI_FILE ?? '').trim() || ARCHIVO_OPENAPI_LOCAL;
   const redisUrl = leerRedisUrl(env.REDIS_URL);
-  return { jwtSecret, databaseUrl, puerto, origenesPermitidos, directorioWeb, corpusDir, archivoOpenapi, confiarEnProxy, redisUrl };
+  return { jwtSecret, databaseUrl, puerto, origenesPermitidos, directorioWeb, corpusDir, archivoOpenapi, confiarEnProxy, redisUrl, llm: leerLlm(env) };
 }

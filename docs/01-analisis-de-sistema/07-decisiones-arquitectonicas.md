@@ -29,6 +29,7 @@
 | ADR-016 | Caché HTTP para estáticos y datos de referencia; sin caché de datos de personas ni de servidor en el MVP | DA05 | Aceptada (implementada en el prototipo) |
 | ADR-017 | Aislamiento entre JASS reforzado en la base con seguridad por filas | DA04, DA05 | Aceptada (implementada en el prototipo) |
 | ADR-018 | Caché opcional en Redis solo para el listado del padrón, invalidada por una marca de versión en PostgreSQL | DA05 | Aceptada (implementada en el prototipo) |
+| ADR-019 | Respuesta del asistente redactada con Gemini desde NestJS, verificada contra citas y entregada por etapas | DA10, DA11 | Aceptada (etapa 1 en el prototipo; probada con el servicio real con preguntas ficticias) |
 
 ## 2. Detalle
 
@@ -80,6 +81,7 @@
 - **Decisión:** un único servicio auxiliar Python + FastAPI, accesible solo desde la API NestJS por red interna, responsable de ingestión y consulta. No almacena datos transaccionales y no expone endpoints públicos.
 - **Alternativas:** implementar el RAG dentro de NestJS con bibliotecas JavaScript (viable; se reconsiderará si el coste operativo del segundo servicio no se justifica); dividir el servicio en varios microservicios (descartado).
 - **Consecuencias:** ciclo de vida independiente del componente de IA y un segundo contenedor a operar. Es la **única** excepción al despliegue monolítico y no constituye una arquitectura de microservicios.
+- **Revisión (2026-11-29):** ADR-019 llama al modelo desde NestJS, de forma provisional, mientras no haya ingestión de documentos ni embeddings.
 
 ### ADR-008 — Autenticación, RBAC y autorización por JASS
 
@@ -116,6 +118,7 @@
 - **Decisión:** el asistente RAG funciona solo con conexión; el modelo de lenguaje es preentrenado y se accede mediante un puerto `ProveedorLLM` configurable (API de un proveedor o modelo de pesos abiertos autoalojado). No se realiza entrenamiento ni ajuste fino propio.
 - **Alternativas:** LLM local en el dispositivo (descartada en el MVP); entrenamiento propio (descartada: sin datos); asistente sin recuperación documental (descartada: respuestas no verificables).
 - **Consecuencias:** el registro de mediciones nunca depende del asistente. La elección del proveedor considera privacidad, costo, latencia y calidad en español.
+- **Revisión (2026-11-29):** ADR-019 elige Gemini como primer proveedor.
 
 ### ADR-013 — Pagos solo en línea en el MVP
 
@@ -162,6 +165,14 @@
 - **Alternativas:** paginar el padrón o calcular los saldos en SQL (no descartadas: reducen el costo sin un componente nuevo, pero cambian el contrato o la consulta); caché en la memoria del proceso (suficiente con una sola instancia; se descarta porque no se comparte entre réplicas); borrar claves desde la aplicación o confiar en un tiempo de vida (descartadas: podrían mostrar un saldo atrasado); cachear la autorización o el portal (descartadas: ADR-016).
 - **Consecuencias:** un componente opcional más que operar y proteger (clave de acceso, sin puerto público, sin guardar en disco, porque almacena nombres, DNI y saldos); cada lectura con caché hace una consulta pequeña para la marca; una tabla nueva que afecte al listado necesita su disparador; las escrituras de una misma JASS se ordenan brevemente al confirmar. Resultados medidos: [análisis de BD y caché](../07-evaluacion-final/analisis-bd-y-cache.md#8-caché-del-listado-del-padrón-adr-018).
 - **Cómo retirarla:** quitar `REDIS_URL`; no hay datos que migrar.
+
+### ADR-019 — Respuesta del asistente redactada con Gemini desde NestJS, por etapas
+
+- **Contexto:** el asistente (`s1d`) busca por palabras y responde solo con fragmentos literales: rechaza preguntas cubiertas por los documentos si usan otras palabras, y RF13 pide una respuesta generada a partir de fragmentos. El 2026-11-29 el usuario eligió Gemini, pidió que reciba cualquier pregunta y diga que no hay información cuando la base no la cubra, y escogió entregarlo por etapas.
+- **Decisión (etapa 1):** la API NestJS llama a Gemini (`gemini-3.5-flash-lite`, API de Interactions, sin SDK, `store: false`) a través del puerto `ProveedorLLM` (ADR-012). Recibe las páginas permitidas de la base y la pregunta con datos identificables y nombres probables ocultos. El código verifica cada frase contra sus citas (respaldo léxico, números, negaciones y límite sanitario) y descarta toda la explicación si una falla; las citas literales se muestran siempre. Si la base no responde y el modelo declara la pregunta ajena al agua, el saneamiento o la JASS, se muestra un aviso fijo de que no viene al caso. Proveedor opcional por variables de entorno; solo con documentos de ejemplo y hasta 20 000 caracteres; ante fallo, rechazo o más de 8 s se responde con la búsqueda local.
+- **Alternativas:** que el modelo solo elija y ordene citas (descartada por el usuario: no redacta); llamar al modelo solo cuando la búsqueda por palabras encuentra algo (descartada: rechaza paráfrasis); búsqueda por significado desde ya (aplazada a la etapa 2); servicio Python/FastAPI (ADR-007: sin ingestión ni embeddings todavía, no justifica un segundo servicio); `generateContent` (heredada) o el SDK `@google/genai` (dependencia para una sola llamada); un modelo local (sin recursos).
+- **Consecuencias:** desvío **provisional** de ADR-007, a revisar al incorporar la ingestión de documentos. Texto del corpus y de las preguntas sale del Perú hacia un tercero: un nombre no detectado puede viajar, y sin facturación activa Google puede usar y revisar lo enviado, así que el nivel gratuito se limita a pruebas con preguntas ficticias. La verificación es léxica: reduce las alucinaciones, no garantiza su ausencia. Enviar toda la base no es todavía recuperación por significado ni escala: la resuelve la etapa 2 (ADR-015 sigue abierta). Costo y condiciones del proveedor cambian y se re-verifican.
+- **Cómo retirarla:** quitar `ASISTENTE_LLM_PROVEEDOR` y reiniciar; no hay datos que migrar.
 
 ## 3. Mantenimiento del registro
 
