@@ -206,7 +206,7 @@ Total: 86.450 solicitudes (165 por segundo), 2.000 inicios de sesión, **0 error
 
 ## 3.9. Aporte de s2c
 
-Caché opcional del listado del padrón en Redis (`s2c-cache-padron`, ADR-018). Evidencia **local** (2026-11-29); el CI aún no la ha ejecutado y **no** existe despliegue. No cierra ningún criterio.
+Caché opcional del listado del padrón en Redis (`s2c-cache-padron`, ADR-018). Evidencia **local** y de **CI** (2026-11-29: [PR #18](https://github.com/Henrixfs/SIJASS/pull/18), commit `940481d`, 14 de 14 comprobaciones en verde, ejecuciones [46251638487](https://github.com/Henrixfs/SIJASS/actions/runs/46251638487) y [46251658728](https://github.com/Henrixfs/SIJASS/actions/runs/46251658728)); la medición es solo local y **no** existe despliegue. No cierra ningún criterio.
 
 | Criterio | Aporte | Evidencia **local** | Pendiente visible |
 |---|---|---|---|

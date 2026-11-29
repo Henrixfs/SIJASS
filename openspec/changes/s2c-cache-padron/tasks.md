@@ -31,4 +31,10 @@
 - Medición antes y después y costo de escritura: `docs/07-evaluacion-final/analisis-bd-y-cache.md`, §8.
 - Verificador documental y `openspec validate s2c-cache-padron --strict`: correctos.
 - Compose de despliegue: Redis del perfil `cache` arranca con clave como usuario `redis`, rechaza órdenes sin autenticar y no arranca sin clave. La imagen de la API no se reconstruyó.
-- **Pendiente:** ejecución en CI. `generar-postman.mjs --verificar` falla en esta máquina solo por los finales de línea CRLF de la copia de trabajo (no se modificó el contrato).
+- `generar-postman.mjs --verificar` falla en esta máquina solo por los finales de línea CRLF de la copia de trabajo (no se modificó el contrato); en CI pasa.
+
+## Evidencia de CI (2026-11-29)
+
+- [PR #18](https://github.com/Henrixfs/SIJASS/pull/18), commit `940481d`: 14 de 14 comprobaciones en verde (ejecuciones [46251638487](https://github.com/Henrixfs/SIJASS/actions/runs/46251638487) y [46251658728](https://github.com/Henrixfs/SIJASS/actions/runs/46251658728)).
+- 541 unitarias en Node.js 22, 24 y 26; 441 de integración y 4 de `test:integration:cache` sin omisiones; 15 E2E; imagen del contenedor y documentación.
+- No cubierto por CI: E2E e imagen con la caché activa, el perfil `cache` del Compose de despliegue y la medición de rendimiento.
