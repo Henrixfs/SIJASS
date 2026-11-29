@@ -53,15 +53,17 @@ El listado del padrón calculaba el saldo de cada asociado con dos consultas por
 | Archivos estáticos de la interfaz | `/assets/*` con hash: `public, max-age=31536000, immutable` y `ETag` (304); `index.html`: `no-cache` | **Implementado y probado** (`s1e`) |
 | Datos de referencia | `GET /v1/mediciones/catalogo` (métodos y unidad, iguales para todos): `private, max-age=300` con `ETag` | **Implementado y probado** (Sprint 2): el encabezado se fija tras autorizar, así que un 401 o un 403 siguen en `no-store`; `Vary: Authorization` |
 | Respuestas con datos de personas | Saldos, cuotas, pagos, padrón, equipo: `Cache-Control: no-store` | **Decisión deliberada**: son datos personales y financieros; no deben quedar en el disco de un teléfono compartido |
-| Caché de servidor (Redis o memoria del proceso) | — | **No se implementa** (ADR-009 y ADR-016) |
+| Caché de servidor (Redis) | Solo el listado del padrón, con `REDIS_URL` | **Opcional, implementada y medida en local** (`s2c`, ADR-018; §8) |
 
-**Por qué no hay caché de datos en el servidor:**
+**Por qué no había caché de datos en el servidor (Sprint 2).** ADR-018 resuelve los puntos 2 y 3 solo para el padrón; el 1 sigue vigente:
 1. La autorización lee la membresía **en cada solicitud** para que una desactivación o un restablecimiento de clave surtan efecto al instante (especificación `acceso-por-documento`). Una caché de esa lectura lo rompería.
 2. Los saldos cambian con cada pago: una caché con tiempo de vida mostraría un saldo equivocado a la familia justo después de pagar.
 3. Una caché en la memoria del proceso no es coherente entre réplicas, y Redis añade un componente que ADR-009 excluye mientras no haya una necesidad medida.
 4. La necesidad real es baja: con 14 ms de mediana en lecturas a carga ligera, las consultas ya son rápidas. El cuello de botella medido es la CPU de un proceso, no la base de datos.
 
 **Cuándo se reevaluaría** (criterios medibles): si con la carga real del piloto el p95 de lectura supera 800 ms, o si un reporte nuevo repite un cálculo caro. El primer candidato sería agregar una **caché de lectura por JASS con invalidación al confirmar cada transacción de esa JASS** (válida con una sola réplica), y solo después una caché compartida.
+
+**Reevaluación (2026-11-29):** una prueba de esfuerzo local superó los 800 ms en el portal con 5 lecturas continuas del padrón. No es carga de un piloto, así que el criterio no se cumple en sentido estricto; aun así se implementó la caché del padrón de forma opcional (ADR-018, §8), con la invalidación hecha en la base para que sirva también con varias réplicas.
 
 ## 6. Crecimiento de la base de datos (propuesta, no implementada)
 
@@ -72,6 +74,28 @@ El listado del padrón calculaba el saldo de cada asociado con dos consultas por
 ## 7. Carga progresiva hasta 2.000 usuarios (local)
 
 Resultado completo en [`carga/`](carga/) (archivo `local-2026-11-26-02-17-32.json`) y lectura en la [matriz de cumplimiento](matriz-cumplimiento.md#pruebas-de-carga-tras-s2a-resultado-local-2026-11-25) y en la [validación de atributos de calidad](validacion-atributos-de-calidad.md). Es una cifra **local**: no representa el despliegue.
+
+## 8. Caché del listado del padrón (ADR-018)
+
+**Medición local del 2026-11-29**, el mismo escenario con y sin caché, cada uno sobre una base recién sembrada con 2.000 asociados. Salida completa: [`carga/cache-padron-2026-11-29.txt`](carga/cache-padron-2026-11-29.txt); guion: [`medir-cache-padron.mjs`](../../tecnologia/carga/medir-cache-padron.mjs). Una «lectura continua» pide el padrón sin pausa, mientras el portal recibe 10 solicitudes por segundo.
+
+| Lecturas continuas del padrón | Portal p95 sin caché | Portal p95 con caché | Padrón (mediana) sin → con | Padrones por segundo sin → con |
+|---|---|---|---|---|
+| 0 | 73 ms | 67 ms | — | — |
+| 1 | 256 ms | 98 ms | 242 → 63 ms | 4,1 → 15,2 |
+| 2 | 399 ms | 94 ms | 381 → 67 ms | 5,1 → 29,0 |
+| 5 | **864 ms** | **124 ms** | 862 → 78 ms | 5,8 → 61,6 |
+| 10 | 1.831 ms | 176 ms | 1.742 → 118 ms | 6,0 → 82,2 |
+| 20 | 3.405 ms | 314 ms | 3.350 → 226 ms | 6,6 → 86,4 |
+| 5, con pagos | 957 ms | 220 ms | 926 → 75 ms | 5,5 → 53,5 |
+
+- **Criterio de aceptación cumplido en local:** con 5 lecturas continuas, el p95 del portal queda por debajo de 800 ms.
+- **Frescura:** en el último escenario se registró cerca de un pago por segundo y se pidió el listado justo después de cada uno: **0 listados atrasados** de 25 con caché (13 sin ella; el que escribe espera cada listado y por eso paga menos). Con caché hubo 25 fallos de caché, uno por pago, y 585 aciertos. No hubo errores en ningún escenario.
+- **Límites:** una sola corrida por escenario, en una máquina de desarrollo que comparte generador de carga, API y bases; es una prueba de esfuerzo, no carga de un piloto; con una sola réplica; los aciertos cuentan consultas a Redis, no solicitudes (las simultáneas comparten una). Otra corrida previa sin caché del mismo día dio 1.181 ms con 5 lecturas: las cifras varían entre corridas.
+- **Costo de escritura:** 2.000 cuotas insertadas una a una en una transacción tardaron 5.892 ms con el disparador y 5.865 ms sin él (medianas de 5, alternadas): la diferencia queda dentro de la variación entre corridas.
+- **No medido:** escrituras concurrentes de una misma JASS bajo carga real, varias réplicas, un despliegue, ni la alternativa de paginar o calcular saldos en SQL.
+- **Verificación (local):** lint; 541 pruebas unitarias (núcleo: 98,35 % de líneas y 92,27 % de ramas); 441 de integración (434 antes del cambio, en la misma máquina); 4 con Redis real, incluida su caída y recuperación; 15 de extremo a extremo en navegador con la caché activa.
+- **Verificación (CI, 2026-11-29):** 14 de 14 comprobaciones en verde en el [PR #18](https://github.com/Henrixfs/SIJASS/pull/18), commit `940481d` (ejecuciones [46251638487](https://github.com/Henrixfs/SIJASS/actions/runs/46251638487) y [46251658728](https://github.com/Henrixfs/SIJASS/actions/runs/46251658728)): 541 unitarias en Node.js 22, 24 y 26; 441 de integración; 4 con Redis real; 15 en navegador; imagen del contenedor y documentación. En CI las pruebas en navegador y la imagen corren **sin caché**; la medición de rendimiento es solo local.
 
 ## Flags
 

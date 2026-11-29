@@ -24,5 +24,24 @@ services:
     volumes:
       - sijass_pgdata:/var/lib/postgresql/data
 
+  # Caché opcional del listado del padrón (s2c, ADR-018). Solo arranca con el perfil `cache`:
+  #   docker compose --profile cache up -d --wait     ->  REDIS_URL=redis://127.0.0.1:6380
+  #   docker compose --profile cache down             ->  apaga también Redis
+  # El puerto del anfitrión es 6380 para no chocar con otro Redis (SIJASS_REDIS_PUERTO lo cambia).
+  # Sin clave: solo escucha en esta máquina. No guarda nada en disco.
+  redis:
+    image: redis:7
+    profiles: ["cache"]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:${SIJASS_REDIS_PUERTO:-6380}:6379"
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   sijass_pgdata:

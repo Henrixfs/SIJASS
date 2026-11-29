@@ -18,6 +18,17 @@ export interface ConfiguracionApi {
   readonly archivoOpenapi: string | undefined;
   /** Detrás de un proxy de confianza (Caddy): el origen de la solicitud sale de `X-Forwarded-For`. */
   readonly confiarEnProxy: boolean;
+  /** Redis para la caché del listado del padrón (s2c); sin él la API funciona sin caché. */
+  readonly redisUrl: string | undefined;
+}
+
+/** Valida la dirección sin repetirla en el error: lleva la clave de Redis. */
+function leerRedisUrl(valor: string | undefined): string | undefined {
+  const url = (valor ?? '').trim();
+  if (url === '') return undefined;
+  const protocolo = URL.canParse(url) ? new URL(url).protocol : '';
+  if (protocolo !== 'redis:' && protocolo !== 'rediss:') throw new Error('REDIS_URL inválida: se espera redis://… o rediss://…');
+  return url;
 }
 
 /** En el repositorio el contrato está en `docs/api/openapi.yaml` (cuatro niveles sobre `dist/api`). */
@@ -40,5 +51,6 @@ export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configu
   const corpusDir = (env.ASISTENTE_CORPUS_DIR ?? '').trim() || undefined;
   const confiarEnProxy = (env.TRUST_PROXY ?? '').trim() === '1';
   const archivoOpenapi = (env.OPENAPI_FILE ?? '').trim() || ARCHIVO_OPENAPI_LOCAL;
-  return { jwtSecret, databaseUrl, puerto, origenesPermitidos, directorioWeb, corpusDir, archivoOpenapi, confiarEnProxy };
+  const redisUrl = leerRedisUrl(env.REDIS_URL);
+  return { jwtSecret, databaseUrl, puerto, origenesPermitidos, directorioWeb, corpusDir, archivoOpenapi, confiarEnProxy, redisUrl };
 }

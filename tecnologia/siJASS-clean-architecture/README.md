@@ -95,6 +95,23 @@ npm run asignar-documento -- consejo@ejemplo.pe 23456789 "Nombre"               
 - **Aislamiento en la base:** la migración `0005` crea el rol `sijass_app` y políticas de seguridad por filas; cada transacción hace `SET LOCAL ROLE sijass_app` y fija `app.jass_id` (o `app.sistema`, solo para operaciones de sistema acotadas). Una transacción de negocio sin JASS no ve filas.
 - **Limitaciones:** sin recuperación autónoma de clave; el límite por origen vive en memoria de un solo proceso; una persona, una membresía activa; no se pasó a CI.
 
+## Caché del listado del padrón (`s2c-cache-padron`, opcional)
+
+Sin `REDIS_URL` la API funciona como siempre. Con ella, `GET /v1/asociados` reutiliza el listado de cada JASS hasta que cambien sus datos o el mes (ADR-018).
+
+```bash
+docker compose --profile cache up -d --wait          # PostgreSQL y Redis (puerto 6380)
+export REDIS_URL=redis://127.0.0.1:6380              # PowerShell: $env:REDIS_URL = "redis://127.0.0.1:6380"
+npm run migrar && npm run build && npm run api       # la migración 0007 es necesaria
+npm run test:integration:cache                       # exige DATABASE_URL y REDIS_URL
+docker compose --profile cache down                  # apaga también Redis
+```
+
+- La marca de versión (`version_padron`) la cambian disparadores de PostgreSQL: ningún camino de escritura tiene que acordarse de invalidar. **Una tabla nueva que afecte al listado necesita su disparador.**
+- Si Redis no responde, cada orden se abandona a los 250 ms y el listado se calcula desde la base; el registro muestra un solo aviso, sin la dirección ni la clave.
+- Si cambia la forma del listado (`ResumenAsociado`), incremente `FORMATO` en [`listado-en-cache.ts`](src/aplicacion/padron/listado-en-cache.ts).
+- Redis guarda nombres, DNI y saldos: fuera de la máquina de desarrollo use clave, no publique el puerto y no lo guarde en disco (así lo hace el [Compose de despliegue](../../docker-compose.despliegue.yml) con `--profile cache`).
+
 ## Asistente documental (`s1d-asistente-tecnico`)
 
 `POST /v1/asistente/consultas` y `GET /v1/asistente/documentos`. Recuperación léxica y extractiva sobre un corpus validado; responde con citas (documento, versión, página, fragmento literal), se abstiene sin evidencia y rechaza como fuera de alcance todo pedido de dosis o tratamiento. **El corpus incluido (`corpus-ejemplo/`) es ficticio y está rotulado `EJEMPLO`.** Para incorporar el corpus aprobado: un directorio con `manifiesto.json` (ver la especificación) y `ASISTENTE_CORPUS_DIR=<ruta>`; un manifiesto inválido impide arrancar. El proveedor de modelo de lenguaje se enchufa implementando `RedactorRespuesta`; hoy no hay ninguno. Local: 393 unitarias, 264 de integración.

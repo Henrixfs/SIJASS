@@ -28,6 +28,7 @@
 | ADR-015 | PostgreSQL + pgvector para la recuperación documental | DA05, DA10 | Propuesta (sujeta a evaluación) |
 | ADR-016 | Caché HTTP para estáticos y datos de referencia; sin caché de datos de personas ni de servidor en el MVP | DA05 | Aceptada (implementada en el prototipo) |
 | ADR-017 | Aislamiento entre JASS reforzado en la base con seguridad por filas | DA04, DA05 | Aceptada (implementada en el prototipo) |
+| ADR-018 | Caché opcional en Redis solo para el listado del padrón, invalidada por una marca de versión en PostgreSQL | DA05 | Aceptada (implementada en el prototipo) |
 
 ## 2. Detalle
 
@@ -93,6 +94,7 @@
 - **Decisión:** no incluir Redis, *brokers* ni colas dedicadas en el MVP; PostgreSQL cubre persistencia, idempotencia y, si se necesita, una tabla *outbox*.
 - **Alternativas:** caché distribuida desde el inicio (descartada: infraestructura sin necesidad comprobada).
 - **Consecuencias:** menos componentes. Se reevaluará con mediciones de carga.
+- **Revisión (2026-11-29):** ADR-018 admite Redis, de forma opcional, solo para el listado del padrón. Las colas y los *brokers* siguen excluidos.
 
 ### ADR-010 — Documentos y parámetros versionados y aprobados
 
@@ -144,6 +146,7 @@
 - **Alternativas:** caché de la lectura de membresía (descartada: una desactivación o un restablecimiento de clave deben surtir efecto al instante); caché de saldos con tiempo de vida (descartada: mostraría un saldo equivocado tras un pago); Redis (descartada por ADR-009: infraestructura sin necesidad medida).
 - **Criterio de reevaluación:** p95 de lectura mayor de 800 ms con la carga real del piloto. Primer candidato: caché de lectura por JASS con invalidación al confirmar cada transacción de esa JASS (válida con una sola réplica).
 - **Consecuencias:** los datos personales no quedan en el disco del dispositivo; la interfaz carga rápido gracias a los estáticos inmutables; el servidor no mantiene estado de caché que invalidar.
+- **Revisión (2026-11-29):** ADR-018 sustituye el punto (4) **solo** para el listado del padrón. Los puntos (1) a (3) siguen vigentes.
 
 ### ADR-017 — Aislamiento entre JASS reforzado en la base con seguridad por filas
 
@@ -151,6 +154,14 @@
 - **Decisión:** PostgreSQL con seguridad por filas (RLS) en las tablas de negocio. La API ejecuta cada transacción con `SET LOCAL ROLE sijass_app` (rol sin inicio de sesión ni `BYPASSRLS`) y fija la JASS (`app.jass_id`); las operaciones de sistema (inicio de sesión, plataforma) fijan `app.sistema` y solo alcanzan las tablas que lo permiten. Una transacción de negocio sin JASS no ve filas.
 - **Alternativas:** solo filtros en la aplicación (descartada: un solo olvido filtra datos); una base o un esquema por JASS (descartada en el MVP: costo operativo y migraciones por inquilino).
 - **Consecuencias:** defensa en profundidad comprobada con consultas directas en la base ([prueba](../../tecnologia/siJASS-clean-architecture/src/pruebas/integracion/aislamiento-filas.test.ts)); costo de rendimiento no apreciable ([medición](../07-evaluacion-final/analisis-bd-y-cache.md)); el propietario de la base y las migraciones no se ven afectados.
+
+### ADR-018 — Caché opcional en Redis solo para el listado del padrón
+
+- **Contexto:** el listado del padrón recalcula todos los saldos en cada solicitud. Una prueba de esfuerzo **local** (2026-11-29, 2.000 asociados) mostró que 5 lecturas continuas del padrón llevan el p95 del portal por encima de los 800 ms que ADR-016 fija para reevaluar. No es carga de un piloto: demuestra un riesgo, no un problema observado en uso real. El criterio C11 pide una caché medida.
+- **Decisión:** caché de servidor **opcional** (`REDIS_URL`) solo para `GET /v1/asociados`. Clave por JASS, mes vigente y una marca de versión (`version_padron`) que disparadores diferidos de PostgreSQL cambian en la misma transacción que modifica `asociado`, `membresia`, `cuota` o `pago`. Una sola recomputación simultánea por clave y proceso; entradas de una hora como máximo; sin Redis, o si no responde, el listado se calcula desde la base.
+- **Alternativas:** paginar el padrón o calcular los saldos en SQL (no descartadas: reducen el costo sin un componente nuevo, pero cambian el contrato o la consulta); caché en la memoria del proceso (suficiente con una sola instancia; se descarta porque no se comparte entre réplicas); borrar claves desde la aplicación o confiar en un tiempo de vida (descartadas: podrían mostrar un saldo atrasado); cachear la autorización o el portal (descartadas: ADR-016).
+- **Consecuencias:** un componente opcional más que operar y proteger (clave de acceso, sin puerto público, sin guardar en disco, porque almacena nombres, DNI y saldos); cada lectura con caché hace una consulta pequeña para la marca; una tabla nueva que afecte al listado necesita su disparador; las escrituras de una misma JASS se ordenan brevemente al confirmar. Resultados medidos: [análisis de BD y caché](../07-evaluacion-final/analisis-bd-y-cache.md#8-caché-del-listado-del-padrón-adr-018).
+- **Cómo retirarla:** quitar `REDIS_URL`; no hay datos que migrar.
 
 ## 3. Mantenimiento del registro
 

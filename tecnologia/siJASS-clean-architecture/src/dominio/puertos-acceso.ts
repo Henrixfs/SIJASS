@@ -130,6 +130,11 @@ export interface RepositorioAsociados {
   listar(jassId: string): Promise<Asociado[]>;
   /** Pasa a `baja` sin borrar; `false` si no existe en esa JASS. */
   darDeBaja(jassId: string, id: string): Promise<boolean>;
+  /**
+   * Marca opaca que cambia con cada escritura confirmada de asociados, membresías, cuotas o pagos de
+   * la JASS (s2c); `undefined` si todavía no tiene ninguna.
+   */
+  versionPadron(jassId: string): Promise<string | undefined>;
 }
 
 export interface RepositorioCuotas {

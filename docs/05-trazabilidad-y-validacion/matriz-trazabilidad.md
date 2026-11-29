@@ -22,6 +22,7 @@
 | HU12 Asistente RAG | Must | RF13, RF14 | RNF09, RNF10 | DA10, DA11 | ADR-007, ADR-012, ADR-015 | ConsultaAsistente, IngestaDocumental, RecuperadorRAG, GeneradorRespuesta | PT08, PT15, PT16, PT17, PT20, PT24 | Diseño propuesto |
 | HU13 Advertencias de integridad | Should | RF15 | RNF03 | DA12 | ADR-014 | ValidacionDatos | PT19 | Diseño propuesto |
 | Transversal | — | — | RNF07 | DA05, DA07 | ADR-001, ADR-006, ADR-009, ADR-011 | API NestJS, contrato OpenAPI | PT21, PT25 | Diseño propuesto |
+| HU05 Padrón de asociados (rendimiento) | Must | RF03, RF04 | RNF05 | DA05 | ADR-018 | ListarAsociados, ListadoEnCache, CacheRedis | PT29 | Prototipo (caché opcional, verificada en local) |
 
 ## 2. Cobertura de requisitos funcionales
 

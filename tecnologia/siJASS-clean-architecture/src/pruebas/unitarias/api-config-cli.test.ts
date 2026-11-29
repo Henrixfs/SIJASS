@@ -38,6 +38,16 @@ describe('configuración de la API', () => {
     assert.equal(leerConfiguracion({ JWT_SECRET: SECRETO, DATABASE_URL: 'x', TRUST_PROXY: '1' }).confiarEnProxy, true);
     assert.equal(leerConfiguracion({ JWT_SECRET: SECRETO, DATABASE_URL: 'x', TRUST_PROXY: 'true' }).confiarEnProxy, false);
   });
+  test('REDIS_URL es opcional; si está, debe ser redis:// o rediss:// y el error no la repite', () => {
+    const base = { JWT_SECRET: SECRETO, DATABASE_URL: 'x' };
+    assert.equal(leerConfiguracion(base).redisUrl, undefined);
+    assert.equal(leerConfiguracion({ ...base, REDIS_URL: '  ' }).redisUrl, undefined);
+    assert.equal(leerConfiguracion({ ...base, REDIS_URL: ' redis://:clave@redis:6379 ' }).redisUrl, 'redis://:clave@redis:6379');
+    assert.equal(leerConfiguracion({ ...base, REDIS_URL: 'rediss://cache.ejemplo:6380' }).redisUrl, 'rediss://cache.ejemplo:6380');
+    for (const REDIS_URL of ['http://:secreta@redis', 'secreta']) {
+      assert.throws(() => leerConfiguracion({ ...base, REDIS_URL }), (e: Error) => /REDIS_URL/.test(e.message) && !e.message.includes('secreta'));
+    }
+  });
   test('CORS_ORIGIN y WEB_DIR son opcionales y se normalizan', () => {
     const c = leerConfiguracion({ JWT_SECRET: SECRETO, DATABASE_URL: 'x', CORS_ORIGIN: ' http://a.pe , ,http://b.pe', WEB_DIR: ' /web ' });
     assert.deepEqual(c.origenesPermitidos, ['http://a.pe', 'http://b.pe']);

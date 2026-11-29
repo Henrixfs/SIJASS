@@ -1,0 +1,22 @@
+Medición local del padrón con y sin caché (ADR-018) — 2026-11-29
+Máquina de desarrollo (Windows 11): generador de carga, API nativa (1 proceso) y Redis/PostgreSQL en contenedores.
+JASS de carga: 2.000 asociados (respuesta de 318.908 bytes). Portal: 10 solicitudes/s. 25 s por escenario, una corrida.
+«lectores» = bucles que piden el padrón sin pausa. Tiempos en milisegundos.
+
+SIN CACHE
+{"lectores":0,"conPagos":false,"padronPorSegundo":0,"padronP50":null,"padronP95":null,"portalP50":59,"portalP95":73,"errores":0}
+{"lectores":1,"conPagos":false,"padronPorSegundo":4.1,"padronP50":242,"padronP95":289,"portalP50":150,"portalP95":256,"errores":0}
+{"lectores":2,"conPagos":false,"padronPorSegundo":5.1,"padronP50":381,"padronP95":490,"portalP50":271,"portalP95":399,"errores":0}
+{"lectores":5,"conPagos":false,"padronPorSegundo":5.8,"padronP50":862,"padronP95":1041,"portalP50":699,"portalP95":864,"errores":0}
+{"lectores":10,"conPagos":false,"padronPorSegundo":6,"padronP50":1742,"padronP95":2042,"portalP50":1570,"portalP95":1831,"errores":0}
+{"lectores":20,"conPagos":false,"padronPorSegundo":6.6,"padronP50":3350,"padronP95":3556,"portalP50":3149,"portalP95":3405,"errores":0}
+{"lectores":5,"conPagos":true,"padronPorSegundo":5.5,"padronP50":926,"padronP95":1102,"portalP50":756,"portalP95":957,"errores":0,"pagos":13,"erroresPago":0,"atrasados":0}
+
+CON CACHE (REDIS_URL)
+{"lectores":0,"conPagos":false,"padronPorSegundo":0,"padronP50":null,"padronP95":null,"portalP50":62,"portalP95":67,"errores":0,"aciertosRedis":0,"fallosRedis":0}
+{"lectores":1,"conPagos":false,"padronPorSegundo":15.2,"padronP50":63,"padronP95":83,"portalP50":69,"portalP95":98,"errores":0,"aciertosRedis":381,"fallosRedis":0}
+{"lectores":2,"conPagos":false,"padronPorSegundo":29,"padronP50":67,"padronP95":88,"portalP50":72,"portalP95":94,"errores":0,"aciertosRedis":700,"fallosRedis":0}
+{"lectores":5,"conPagos":false,"padronPorSegundo":61.6,"padronP50":78,"padronP95":107,"portalP50":85,"portalP95":124,"errores":0,"aciertosRedis":951,"fallosRedis":0}
+{"lectores":10,"conPagos":false,"padronPorSegundo":82.2,"padronP50":118,"padronP95":162,"portalP50":127,"portalP95":176,"errores":0,"aciertosRedis":896,"fallosRedis":0}
+{"lectores":20,"conPagos":false,"padronPorSegundo":86.4,"padronP50":226,"padronP95":296,"portalP50":236,"portalP95":314,"errores":0,"aciertosRedis":881,"fallosRedis":0}
+{"lectores":5,"conPagos":true,"padronPorSegundo":53.5,"padronP50":75,"padronP95":268,"portalP50":85,"portalP95":220,"errores":0,"pagos":25,"erroresPago":0,"atrasados":0,"aciertosRedis":585,"fallosRedis":25}

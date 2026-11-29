@@ -7,6 +7,7 @@ import type pg from 'pg';
 import { crearAplicacion } from '../../api/aplicacion.js';
 import type { Corpus } from '../../dominio/asistente/corpus.js';
 import type { DecoradorRepositoriosAcceso } from '../../dominio/puertos-acceso.js';
+import type { CacheTexto } from '../../dominio/puertos-cache.js';
 import { UnidadDeTrabajoPostgres } from '../../infraestructura/postgres/unidad-de-trabajo-postgres.js';
 import { UnidadDeTrabajoAccesoPostgres } from '../../infraestructura/postgres/unidad-de-trabajo-acceso-postgres.js';
 import { CLAVE, crearEntorno, sembrarEscenario, type Entorno, type Escenario } from '../entorno-acceso.js';
@@ -37,8 +38,8 @@ export interface Api {
   cerrar(): Promise<void>;
 }
 
-export async function iniciarApi(pool: pg.Pool, decorar?: DecoradorRepositoriosAcceso, corpus?: Corpus, directorioWeb?: string): Promise<Api> {
-  const entorno = crearEntorno(new UnidadDeTrabajoAccesoPostgres(pool, decorar), { mediciones: new UnidadDeTrabajoPostgres(pool), corpus });
+export async function iniciarApi(pool: pg.Pool, decorar?: DecoradorRepositoriosAcceso, corpus?: Corpus, directorioWeb?: string, cache?: CacheTexto): Promise<Api> {
+  const entorno = crearEntorno(new UnidadDeTrabajoAccesoPostgres(pool, decorar), { mediciones: new UnidadDeTrabajoPostgres(pool), corpus, cache });
   const errores: string[] = [];
   const app = await crearAplicacion({ casos: entorno.casos, registrar: (m) => errores.push(m), directorioWeb });
   await app.listen(0, '127.0.0.1');
@@ -92,8 +93,8 @@ export interface Mundo {
 }
 
 /** API + escenario sembrado + un token de acceso por cuenta. */
-export async function crearMundo(pool: pg.Pool, decorar?: DecoradorRepositoriosAcceso, corpus?: Corpus): Promise<Mundo> {
-  const api = await iniciarApi(pool, decorar, corpus);
+export async function crearMundo(pool: pg.Pool, decorar?: DecoradorRepositoriosAcceso, corpus?: Corpus, cache?: CacheTexto): Promise<Mundo> {
+  const api = await iniciarApi(pool, decorar, corpus, undefined, cache);
   const esc = await sembrarEscenario(api.entorno);
   const token = {
     consejoA: (await api.iniciarSesion(esc.consejoA.documento)).tokenAcceso,
