@@ -14,7 +14,7 @@ export const MAX_FRAGMENTO = 300;
 /** Largo máximo de una pregunta. */
 export const MAX_PREGUNTA = 500;
 
-const PALABRAS_VACIAS = new Set(
+export const PALABRAS_VACIAS: ReadonlySet<string> = new Set(
   ('que con por para del los las una uno unos unas como cual cuales cuando donde quien hay debe deben puede pueden hacer sobre entre sin mas muy ' +
     'esta este esto estos estas ese esa eso tiene tienen desde hasta cada todo toda todos todas ser son fue han les sus mis nos mismo misma parte ' +
     'sistema favor quiero necesito saber dime explica explicame dame').split(' '),
@@ -64,6 +64,11 @@ export class Indice {
         this.paginas.push({ documentoId: d.id, documento: d.titulo, version: d.version, numero: p.numero, texto: p.texto, frecuencias });
       }
     }
+  }
+
+  /** Términos relevantes de las páginas indexadas. */
+  vocabulario(): ReadonlySet<string> {
+    return new Set(this.df.keys());
   }
 
   /**

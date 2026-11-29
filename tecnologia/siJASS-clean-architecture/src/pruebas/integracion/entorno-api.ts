@@ -5,6 +5,7 @@
 import type { INestApplication } from '@nestjs/common';
 import type pg from 'pg';
 import { crearAplicacion } from '../../api/aplicacion.js';
+import type { ProveedorLLM } from '../../aplicacion/asistente.js';
 import type { Corpus } from '../../dominio/asistente/corpus.js';
 import type { DecoradorRepositoriosAcceso } from '../../dominio/puertos-acceso.js';
 import type { CacheTexto } from '../../dominio/puertos-cache.js';
@@ -38,8 +39,8 @@ export interface Api {
   cerrar(): Promise<void>;
 }
 
-export async function iniciarApi(pool: pg.Pool, decorar?: DecoradorRepositoriosAcceso, corpus?: Corpus, directorioWeb?: string, cache?: CacheTexto): Promise<Api> {
-  const entorno = crearEntorno(new UnidadDeTrabajoAccesoPostgres(pool, decorar), { mediciones: new UnidadDeTrabajoPostgres(pool), corpus, cache });
+export async function iniciarApi(pool: pg.Pool, decorar?: DecoradorRepositoriosAcceso, corpus?: Corpus, directorioWeb?: string, cache?: CacheTexto, proveedor?: ProveedorLLM): Promise<Api> {
+  const entorno = crearEntorno(new UnidadDeTrabajoAccesoPostgres(pool, decorar), { mediciones: new UnidadDeTrabajoPostgres(pool), corpus, cache, proveedor });
   const errores: string[] = [];
   const app = await crearAplicacion({ casos: entorno.casos, registrar: (m) => errores.push(m), directorioWeb });
   await app.listen(0, '127.0.0.1');
@@ -93,8 +94,8 @@ export interface Mundo {
 }
 
 /** API + escenario sembrado + un token de acceso por cuenta. */
-export async function crearMundo(pool: pg.Pool, decorar?: DecoradorRepositoriosAcceso, corpus?: Corpus, cache?: CacheTexto): Promise<Mundo> {
-  const api = await iniciarApi(pool, decorar, corpus, undefined, cache);
+export async function crearMundo(pool: pg.Pool, decorar?: DecoradorRepositoriosAcceso, corpus?: Corpus, cache?: CacheTexto, proveedor?: ProveedorLLM): Promise<Mundo> {
+  const api = await iniciarApi(pool, decorar, corpus, undefined, cache, proveedor);
   const esc = await sembrarEscenario(api.entorno);
   const token = {
     consejoA: (await api.iniciarSesion(esc.consejoA.documento)).tokenAcceso,

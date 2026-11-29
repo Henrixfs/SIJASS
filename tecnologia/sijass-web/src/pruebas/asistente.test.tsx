@@ -20,7 +20,7 @@ const documentos = (corpus: 'ejemplo' | 'aprobado' = 'ejemplo') => ({
 });
 const cita = { documentoId: 'd1', documento: 'EJEMPLO — Guía DPD', version: '0.1-ejemplo', pagina: 2, fragmento: 'Compare el color con la escala del comparador inmediatamente.' };
 
-function montar(consulta: (pregunta: unknown) => Response, corpus: 'ejemplo' | 'aprobado' = 'ejemplo', rol = 'operador') {
+function montar(consulta: (pregunta: unknown) => Response, corpus: 'ejemplo' | 'aprobado' = 'ejemplo', rol = 'operador', redaccionActiva = false) {
   window.history.replaceState(null, '', '/');
   const llamadas: Array<{ ruta: string; cuerpo: unknown }> = [];
   const peticion = vi.fn(async (ruta: RequestInfo | URL, init?: RequestInit) => {
@@ -29,7 +29,7 @@ function montar(consulta: (pregunta: unknown) => Response, corpus: 'ejemplo' | '
     llamadas.push({ ruta: r, cuerpo });
     if (r === '/v1/auth/login') return json(200, { tokenAcceso: 'a', tokenRefresco: 'r', perfil: 'personal', rol });
     if (r === '/v1/yo') return json(200, respuestaYo('personal', rol));
-    if (r === '/v1/asistente/documentos') return json(200, documentos(corpus));
+    if (r === '/v1/asistente/documentos') return json(200, { ...documentos(corpus), redaccionActiva });
     if (r === '/v1/asistente/consultas') return consulta(cuerpo?.pregunta);
     if (r === '/v1/reservorios') return json(200, { reservorios: [] });
     if (r === '/v1/mediciones/catalogo') return json(200, { metodos: [], unidad: 'mg/L' });
@@ -135,5 +135,79 @@ describe('interfaz del asistente', () => {
     const { usuario } = montar(() => json(200, {}), 'ejemplo', rol);
     await abrirAsistente(usuario);
     expect(await screen.findByRole('form', { name: 'Consultar al asistente' })).toBeInTheDocument();
+  });
+});
+
+describe('interfaz del asistente con redacción (s2d)', () => {
+  const generada = (texto: string) => ({
+    estado: 'respondida', corpus: 'ejemplo', mensaje: 'Documentos de EJEMPLO', respuesta: 'x', citas: [cita], redaccion: 'generada',
+    explicacion: { modelo: 'modelo-falso', frases: [{ texto, citas: [1] }] },
+  });
+
+  async function preguntar(cuerpo: unknown) {
+    const { usuario } = montar(() => json(200, cuerpo), 'ejemplo', 'operador', true);
+    await abrirAsistente(usuario);
+    await usuario.type(screen.getByLabelText('Su pregunta'), 'comparador');
+    await usuario.click(screen.getByRole('button', { name: 'Preguntar' }));
+    return screen.findByTestId('respuesta');
+  }
+
+  test('con la redacción activa avisa, antes de preguntar, que la consulta se envía a Google', async () => {
+    const { usuario } = montar(() => json(200, {}), 'ejemplo', 'operador', true);
+    await abrirAsistente(usuario);
+    const aviso = await screen.findByTestId('aviso-envio-ia');
+    expect(aviso).toHaveTextContent('se envía a Google');
+    expect(aviso).toHaveTextContent('No escribas nombres, DNI');
+  });
+
+  test('sin redacción activa no aparece el aviso', async () => {
+    const { usuario } = montar(() => json(200, {}));
+    await abrirAsistente(usuario);
+    await screen.findByTestId('documentos');
+    expect(screen.queryByTestId('aviso-envio-ia')).not.toBeInTheDocument();
+  });
+
+  test('la explicación va rotulada como IA, con su número de cita, y debajo las citas literales', async () => {
+    await preguntar(generada('Compare el color con la escala.'));
+    const explicacion = screen.getByTestId('explicacion');
+    expect(explicacion).toHaveTextContent('Redactado con IA');
+    expect(explicacion).toHaveTextContent('Compare el color con la escala. [1]');
+    const citas = screen.getByTestId('citas');
+    expect(citas).toHaveTextContent(cita.fragmento);
+    expect(explicacion.compareDocumentPosition(citas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('una frase con marcado se muestra como texto', async () => {
+    await preguntar(generada('<img src=x onerror="window.__xss2 = 1"> <b>negrita</b>'));
+    const explicacion = screen.getByTestId('explicacion');
+    expect(explicacion).toHaveTextContent('<b>negrita</b>');
+    expect(explicacion.querySelector('img, b')).toBeNull();
+  });
+
+  test('si el modelo no encuentra la respuesta, dice que no hay información y no muestra citas', async () => {
+    await preguntar({ estado: 'sin-evidencia', corpus: 'ejemplo', mensaje: 'No se encontró evidencia: los documentos no tienen información.', citas: [], redaccion: 'sin-informacion' });
+    expect(screen.getByText('No hay información en los documentos')).toBeInTheDocument();
+    expect(screen.queryByTestId('citas')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('explicacion')).not.toBeInTheDocument();
+  });
+
+  test('una pregunta ajena se anuncia fuera del tema, con el mensaje del servidor y sin citas', async () => {
+    await preguntar({ estado: 'sin-evidencia', corpus: 'ejemplo', mensaje: 'Esa pregunta no viene al caso: este asistente solo responde sobre agua, saneamiento y las tareas de su JASS.', citas: [], redaccion: 'fuera-de-tema' });
+    expect(screen.getByText('Pregunta fuera del tema')).toBeInTheDocument();
+    expect(screen.getByTestId('mensaje-asistente')).toHaveTextContent('no viene al caso');
+    expect(screen.queryByTestId('citas')).not.toBeInTheDocument();
+  });
+
+  test('si la redacción no está disponible lo avisa junto al resultado de la búsqueda', async () => {
+    await preguntar({ estado: 'respondida', corpus: 'ejemplo', mensaje: 'm', respuesta: 'x', citas: [cita], redaccion: 'no-disponible' });
+    expect(screen.getByTestId('aviso-sin-ia')).toHaveTextContent('no está disponible');
+    expect(screen.getByTestId('citas')).toHaveTextContent(cita.fragmento);
+  });
+
+  test('una explicación descartada deja solo las citas, sin avisos', async () => {
+    await preguntar({ estado: 'respondida', corpus: 'ejemplo', mensaje: 'm', respuesta: 'x', citas: [cita], redaccion: 'omitida' });
+    expect(screen.queryByTestId('aviso-sin-ia')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('explicacion')).not.toBeInTheDocument();
+    expect(screen.getByTestId('citas')).toBeInTheDocument();
   });
 });

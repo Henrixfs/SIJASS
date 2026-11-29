@@ -130,9 +130,25 @@ Lo que **no** existe y por qué:
 | Pendiente | Bloqueo | Cómo se incorpora |
 |---|---|---|
 | Corpus aprobado de procedimientos de cloración | Falta el documento aprobado, su responsable, su versión y su paginación (roadmap §7) | Colocar un directorio con `manifiesto.json` con documentos `aprobado` y configurar `ASISTENTE_CORPUS_DIR`; la validación decide si es admisible y el aviso de ejemplo desaparece solo cuando ya no queda ningún documento de ejemplo |
-| Modelo de lenguaje | Falta decidir el proveedor, su costo, su política de privacidad (Ley N.° 29733) y la credencial | Implementar `RedactorRespuesta` (`src/aplicacion/asistente.ts`), que recibe solo la pregunta y los fragmentos recuperados y no puede añadir citas; hoy se usa `SinRedactor` |
+| Modelo de lenguaje | (Estado a 2026-11-19) Faltaba decidir el proveedor, su costo, su política de privacidad (Ley N.° 29733) y la credencial | Elegido Gemini el 2026-11-29: ver §12 |
 | Servicio Python/FastAPI, embeddings y pgvector (ADR-007, ADR-015) | Sin corpus real no puede evaluarse si la recuperación léxica basta | Sustituir `Indice` detrás del mismo contrato HTTP tras evaluar con el corpus aprobado y su conjunto de evaluación (PT15–PT17) |
 | Cálculo de dosis | Requiere un protocolo validado y casos de referencia revisados | No se implementa; la guarda léxica lo bloquea (puede dar falsos positivos, que se prefieren a un falso negativo) |
+
+## 12. Etapa 1 con modelo de lenguaje (`s2d-asistente-gemini`, 2026-11-29)
+
+Gemini (`gemini-3.5-flash-lite`) se llama desde la API NestJS ([ADR-019](../01-analisis-de-sistema/07-decisiones-arquitectonicas.md)), de forma **opcional**. Probado en local, con un proveedor simulado y con **ejecuciones contra el servicio real** (2026-11-29, preguntas ficticias; [informe vigente](../07-evaluacion-final/evaluacion-asistente-llm-2026-11-29-4.md), 29 preguntas): 12 de 12 respondibles citaron la página esperada, 6 de 6 del tema sin documento quedaron «sin información», 5 de 5 ajenas recibieron el aviso y las 2 de dosis no salieron. El modelo **no es determinista**: en [otra ejecución](../07-evaluacion-final/evaluacion-asistente-llm-2026-11-29-3.md) 5 consultas agotaron el plazo. El responsable del proyecto dio por buenas las respuestas; una prueba sobre 7 páginas ficticias no demuestra la calidad con documentos reales.
+
+- **Qué hace:** recibe cualquier pregunta junto con las páginas permitidas de la base, responde solo con ellas o declara que no hay información. El estado, las citas literales y la respuesta extractiva siguen en código local.
+- **Preguntas ajenas:** si la base no responde y la pregunta no trata de agua, saneamiento ni la JASS, un aviso fijo dice que no viene al caso; el modelo solo clasifica y puede equivocarse en casos dudosos.
+- **Verificación (léxica):** cada frase debe citar páginas entregadas, compartir al menos el 70 % de sus términos con ellas, no traer números ni enlaces ajenos, no añadir ni quitar negaciones y no contener dosificación; si una falla, se descarta toda la explicación. Reduce las alucinaciones, **no garantiza su ausencia**.
+- **Privacidad:** se ocultan correos, números largos, claves y nombres probables. Un nombre en minúsculas, o solo al abrir la pregunta, **puede viajar**; por eso la pantalla lo advierte y PT24 queda parcial. Sin facturación activa, Google puede usar y revisar lo enviado.
+- **Límites:** solo con documentos de `ejemplo` (hasta 20 000 caracteres); 10 consultas por minuto y 200 por día por proceso; 8 s de plazo.
+
+| Pendiente | Cómo se incorpora |
+|---|---|
+| Evaluación con un conjunto revisado por personal competente | `scripts/evaluar-asistente-llm.mjs` con la clave del responsable |
+| Etapa 2: búsqueda por significado, para no enviar toda la base (ADR-015) | Sustituir «toda la base» por una selección, detrás del mismo puerto |
+| Etapa 3: carga y aprobación de documentos (RF14) | Biblioteca documental; condiciona usar el modelo con documentos aprobados |
 
 ## Referencias
 

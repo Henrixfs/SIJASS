@@ -114,7 +114,26 @@ docker compose --profile cache down                  # apaga también Redis
 
 ## Asistente documental (`s1d-asistente-tecnico`)
 
-`POST /v1/asistente/consultas` y `GET /v1/asistente/documentos`. Recuperación léxica y extractiva sobre un corpus validado; responde con citas (documento, versión, página, fragmento literal), se abstiene sin evidencia y rechaza como fuera de alcance todo pedido de dosis o tratamiento. **El corpus incluido (`corpus-ejemplo/`) es ficticio y está rotulado `EJEMPLO`.** Para incorporar el corpus aprobado: un directorio con `manifiesto.json` (ver la especificación) y `ASISTENTE_CORPUS_DIR=<ruta>`; un manifiesto inválido impide arrancar. El proveedor de modelo de lenguaje se enchufa implementando `RedactorRespuesta`; hoy no hay ninguno. Local: 393 unitarias, 264 de integración.
+`POST /v1/asistente/consultas` y `GET /v1/asistente/documentos`. Recuperación léxica y extractiva sobre un corpus validado; responde con citas (documento, versión, página, fragmento literal), se abstiene sin evidencia y rechaza como fuera de alcance todo pedido de dosis o tratamiento. **El corpus incluido (`corpus-ejemplo/`) es ficticio y está rotulado `EJEMPLO`.** Para incorporar el corpus aprobado: un directorio con `manifiesto.json` (ver la especificación) y `ASISTENTE_CORPUS_DIR=<ruta>`; un manifiesto inválido impide arrancar. Local (`s1d`): 393 unitarias, 264 de integración.
+
+### Respuesta redactada con Gemini (`s2d-asistente-gemini`, opcional, ADR-019)
+
+Sin configurar nada, el asistente funciona como se describe arriba. Con un proveedor activo, Gemini recibe las páginas permitidas de la base y la pregunta, y redacta una explicación que el código verifica frase por frase contra sus citas; si no supera la verificación se descarta, y si el modelo declara que la base no responde, el asistente dice que no hay información. Si además declara que la pregunta no trata de agua, saneamiento ni la gestión de la JASS (cuotas y pagos incluidos), responde con un aviso **fijo** de que no viene al caso; del modelo solo se usa esa clasificación.
+
+| Variable | Valor |
+|---|---|
+| `ASISTENTE_LLM_PROVEEDOR` | vacío (por defecto) o `gemini`; otro valor impide arrancar |
+| `ASISTENTE_LLM_API_KEY` | la clave; sin ella la API arranca, avisa y no usa IA |
+| `ASISTENTE_LLM_MODELO` | `gemini-3.5-flash-lite` por defecto |
+| `ASISTENTE_LLM_MAX_DIARIO` | consultas con IA en 24 horas; 200 por defecto (además, 10 por minuto) |
+
+Escriba las variables en `.env` (ignorado por git) y arranque con `node --env-file=.env dist/api/main.js`. Cambiar la clave es editar el archivo y reiniciar. Un `GEMINI_API_KEY` del equipo no activa nada.
+
+- **Solo documentos de EJEMPLO** y hasta 20 000 caracteres: con algún documento aprobado, o por encima del tope, no se usa IA.
+- **Qué sale hacia Google:** una instrucción fija, las páginas permitidas numeradas y la pregunta con correos, números largos, claves y nombres probables ocultos. No salen usuario, JASS, rol, títulos ni responsables. **Un nombre en minúsculas, o solo al abrir la pregunta, puede viajar.**
+- **Nivel gratuito o de pago:** lo determina la facturación del proyecto de Google de la clave, no la clave. Sin facturación, Google puede usar y revisar lo enviado: use solo preguntas ficticias. Active la facturación antes de que haya usuarios reales.
+- Se pide `store: false`. Un fallo, un rechazo o más de 8 s dejan la respuesta con citas y el aviso de que la IA no está disponible. El registro solo anota la categoría del fallo y su duración.
+- Evaluación con la clave (manual, nunca en CI): `npm run build && node --env-file=.env scripts/evaluar-asistente-llm.mjs`; con `--simulado` no llama a Google.
 
 ## Qué demuestra
 

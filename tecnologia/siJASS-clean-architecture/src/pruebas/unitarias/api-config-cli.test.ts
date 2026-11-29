@@ -1,7 +1,12 @@
 /** Configuración de la API y órdenes de plataforma (tareas 4.1 y 4.6). */
+import { fileURLToPath } from 'node:url';
 import { describe, test } from '../marco.js';
 import { strict as assert } from 'node:assert';
+import { crearProveedor } from '../../api/composicion.js';
 import { leerConfiguracion } from '../../api/config.js';
+import { validarManifiesto, type Corpus } from '../../dominio/asistente/corpus.js';
+import { cargarCorpus, DIRECTORIO_CORPUS_EJEMPLO } from '../../infraestructura/corpus-archivo.js';
+import { ProveedorGemini } from '../../infraestructura/proveedor-gemini.js';
 import { asignarDocumento, crearJass, crearPlataforma, CUENTAS_DEMO, periodoAnterior, sembrarDemo } from '../../api/cli-comandos.js';
 import { UnidadDeTrabajoAccesoMemoria } from '../../infraestructura/memoria-acceso.js';
 import { ErrorNoAutenticado } from '../../dominio/errores.js';
@@ -53,6 +58,72 @@ describe('configuración de la API', () => {
     assert.deepEqual(c.origenesPermitidos, ['http://a.pe', 'http://b.pe']);
     assert.equal(c.directorioWeb, '/web');
     assert.deepEqual(leerConfiguracion({ JWT_SECRET: SECRETO, DATABASE_URL: 'x' }).origenesPermitidos, []);
+  });
+});
+
+describe('configuración del modelo de lenguaje del asistente (s2d)', () => {
+  const base = { JWT_SECRET: SECRETO, DATABASE_URL: 'x' };
+  const ejemplo = cargarCorpus(fileURLToPath(DIRECTORIO_CORPUS_EJEMPLO));
+  const gemini = { ...base, ASISTENTE_LLM_PROVEEDOR: 'gemini', ASISTENTE_LLM_API_KEY: 'clave-SECRETA' };
+
+  /** Compone el proveedor y devuelve también lo que avisó. */
+  function componerCon(env: Record<string, string>, corpus: Corpus = ejemplo) {
+    const avisos: string[] = [];
+    const proveedor = crearProveedor(leerConfiguracion(env).llm, corpus, (m) => avisos.push(m));
+    return { proveedor, avisos };
+  }
+  const corpusDe = (...documentos: Array<[string, string]>) =>
+    validarManifiesto({
+      corpus: { nombre: 'C' },
+      documentos: documentos.map(([estado, texto], i) => ({ id: `d${i}`, titulo: `EJEMPLO ${i}`, version: '1', estado, responsable: 'x', paginas: [{ numero: 1, texto }] })),
+    });
+
+  test('sin proveedor no hay redacción ni avisos, aunque el entorno tenga una clave de Google', () => {
+    for (const env of [base, { ...base, ASISTENTE_LLM_PROVEEDOR: ' ' }, { ...base, GEMINI_API_KEY: 'otra', GOOGLE_API_KEY: 'otra', ASISTENTE_LLM_API_KEY: 'suelta' }]) {
+      assert.equal(leerConfiguracion(env).llm, undefined);
+      assert.deepEqual(componerCon(env), { proveedor: undefined, avisos: [] });
+    }
+  });
+
+  test('con proveedor y clave: modelo y tope por defecto o configurados; las vacías cuentan como no definidas', () => {
+    assert.deepEqual(leerConfiguracion({ ...gemini, ASISTENTE_LLM_MODELO: '', ASISTENTE_LLM_MAX_DIARIO: ' ' }).llm, { clave: 'clave-SECRETA', modelo: 'gemini-3.5-flash-lite', maxDiario: 200 });
+    assert.deepEqual(leerConfiguracion({ ...gemini, ASISTENTE_LLM_MODELO: 'gemini-3.8-flash', ASISTENTE_LLM_MAX_DIARIO: '50' }).llm, { clave: 'clave-SECRETA', modelo: 'gemini-3.8-flash', maxDiario: 50 });
+    const { proveedor, avisos } = componerCon(gemini);
+    assert.ok(proveedor instanceof ProveedorGemini);
+    assert.equal(avisos.length, 1);
+    assert.match(avisos[0], /activa.*Google/);
+    assert.ok(!avisos[0].includes('SECRETA'));
+  });
+
+  test('sin clave arranca, avisa y no usa el proveedor', () => {
+    const { proveedor, avisos } = componerCon({ ...base, ASISTENTE_LLM_PROVEEDOR: 'gemini', GEMINI_API_KEY: 'otra' });
+    assert.equal(proveedor, undefined);
+    assert.match(avisos[0], /desactivada.*ASISTENTE_LLM_API_KEY/);
+  });
+
+  test('con documentos aprobados, corpus mezclado o base demasiado grande avisa y no usa el proveedor', () => {
+    for (const [corpus, motivo] of [
+      [corpusDe(['aprobado', 'Uno.']), /documentos aprobados/],
+      [corpusDe(['ejemplo', 'Uno.'], ['aprobado', 'Dos.']), /documentos aprobados/],
+      [corpusDe(['ejemplo', 'a'.repeat(20_001)]), /tamaño máximo/],
+      [corpusDe(['ejemplo', 'Contacto: a@b.pe']), /no tiene páginas/],
+    ] as const) {
+      const { proveedor, avisos } = componerCon(gemini, corpus);
+      assert.equal(proveedor, undefined);
+      assert.match(avisos[0], motivo);
+    }
+  });
+
+  test('un proveedor desconocido, un modelo o un tope inválidos impiden arrancar sin repetir valores', () => {
+    for (const [env, patron] of [
+      [{ ...gemini, ASISTENTE_LLM_PROVEEDOR: 'clave-SECRETA' }, /ASISTENTE_LLM_PROVEEDOR/],
+      [{ ...gemini, ASISTENTE_LLM_MODELO: 'clave-SECRETA' }, /ASISTENTE_LLM_MODELO/],
+      [{ ...gemini, ASISTENTE_LLM_MAX_DIARIO: 'clave-SECRETA' }, /ASISTENTE_LLM_MAX_DIARIO/],
+      [{ ...gemini, ASISTENTE_LLM_MAX_DIARIO: '0' }, /ASISTENTE_LLM_MAX_DIARIO/],
+      [{ ...gemini, ASISTENTE_LLM_MAX_DIARIO: '1.5' }, /ASISTENTE_LLM_MAX_DIARIO/],
+    ] as const) {
+      assert.throws(() => leerConfiguracion(env), (e: Error) => patron.test(e.message) && !e.message.includes('SECRETA'));
+    }
   });
 });
 

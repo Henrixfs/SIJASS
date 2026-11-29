@@ -41,6 +41,11 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-}
       # Caché opcional del listado del padrón (perfil `cache`); vacío = sin caché.
       REDIS_URL: ${REDIS_URL:-}
+      # Respuesta del asistente redactada con Gemini (ADR-019); vacías = solo citas.
+      ASISTENTE_LLM_PROVEEDOR: ${ASISTENTE_LLM_PROVEEDOR:-}
+      ASISTENTE_LLM_API_KEY: ${ASISTENTE_LLM_API_KEY:-}
+      ASISTENTE_LLM_MODELO: ${ASISTENTE_LLM_MODELO:-}
+      ASISTENTE_LLM_MAX_DIARIO: ${ASISTENTE_LLM_MAX_DIARIO:-}
       # ASISTENTE_CORPUS_DIR: /corpus   # al incorporar el corpus aprobado (montar un volumen de solo lectura)
     depends_on:
       migrar: { condition: service_completed_successfully }

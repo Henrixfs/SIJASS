@@ -214,6 +214,17 @@ Caché opcional del listado del padrón en Redis (`s2c-cache-padron`, ADR-018). 
 | Criterio C09 | Marca de versión por JASS con disparadores diferidos (migración `0007`), con seguridad por filas | [`padron-version.test.ts`](../../tecnologia/siJASS-clean-architecture/src/pruebas/integracion/padron-version.test.ts) | Costo de escritura con carga real |
 | Criterio C11 | Caché de servidor con invalidación, aislamiento por JASS y funcionamiento sin ella, medida antes y después | [`redis.test.ts`](../../tecnologia/siJASS-clean-architecture/src/pruebas/integracion-cache/redis.test.ts) y [análisis](analisis-bd-y-cache.md#8-caché-del-listado-del-padrón-adr-018) | CDN; medición en un despliegue |
 
+## 3.10. Aporte de s2d
+
+Respuesta del asistente redactada con Gemini, opcional y solo con documentos de ejemplo (`s2d-asistente-gemini`, ADR-019, etapa 1 de 3). Evidencia **local** (2026-11-29: [resultados](../../openspec/changes/s2d-asistente-gemini/tasks.md)), con proveedor simulado y ejecuciones contra el servicio real ([informe vigente](evaluacion-asistente-llm-2026-11-29-4.md)) aceptadas en conjunto por el responsable del proyecto; **no** hay CI de este cambio ni despliegue. No cierra ningún criterio.
+
+| Criterio | Aporte | Evidencia **local** | Pendiente visible |
+|---|---|---|---|
+| Criterio C02 | RF13: respuesta generada a partir de la base, con abstención | [ADR-019](../01-analisis-de-sistema/07-decisiones-arquitectonicas.md) y [estrategia de IA](../06-estrategia-ia/estrategia-ia-sin-dataset.md) | Recuperación por significado, corpus aprobado, ADR-007 |
+| Criterio C04 | Cambio SDD con requisitos y escenarios verificables | [Cambio](../../openspec/changes/s2d-asistente-gemini/proposal.md) | Fusionar y archivar |
+| Criterio C05 | Filtro de privacidad, verificación, adaptador y fallos (PT15–PT17, PT20, PT24 parcial) | [`asistente-redaccion.test.ts`](../../tecnologia/siJASS-clean-architecture/src/pruebas/unitarias/asistente-redaccion.test.ts), [`proveedor-gemini.test.ts`](../../tecnologia/siJASS-clean-architecture/src/pruebas/unitarias/proveedor-gemini.test.ts), [`api-asistente.test.ts`](../../tecnologia/siJASS-clean-architecture/src/pruebas/integracion/api-asistente.test.ts) | Conjunto de evaluación revisado por personal competente |
+| Criterio C07 | Aviso de envío, explicación rotulada, sin información y no disponible | [`asistente.test.tsx`](../../tecnologia/sijass-web/src/pruebas/asistente.test.tsx) | Usabilidad con operadores reales |
+
 ## 4. Brechas y decisiones abiertas
 
 Criterios sin diseño documentado o con tensión con una decisión vigente. Ninguna se resuelve en esta matriz; cada una exige una decisión explícita y, cuando corresponda, una ADR nueva.

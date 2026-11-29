@@ -22,6 +22,8 @@
 | GeneradorRespuesta | Servicio RAG | Fragmentos permitidos | Respuesta con citas o abstención | Puerto `ProveedorLLM`; sin herramientas de escritura | RF13 |
 | Reportes | API | Filtros autorizados | Reportes de mediciones y morosidad | Solo datos de la JASS autorizada | RF05, RF11 |
 
+**Prototipo (`s2d`, ADR-019):** mientras no exista el servicio RAG, `ConsultarAsistente` en la API hace de `ConsultaAsistente` y llama a `ProveedorGemini` por el puerto `ProveedorLLM`; oculta datos antes de enviar y verifica la propuesta contra las citas.
+
 ## 2. Flujos principales
 
 ```mermaid

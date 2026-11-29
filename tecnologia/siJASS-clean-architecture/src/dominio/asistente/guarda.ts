@@ -70,6 +70,14 @@ export function referenciaSanitariaPermitida(documento: Pick<DocumentoCorpus, 'i
 
 export const MENSAJE_FUERA_DE_ALCANCE =
   'SIJASS no calcula dosis ni indica tratamientos del agua. Ese cálculo requiere un protocolo validado y casos de referencia revisados; consulte al responsable técnico de su JASS.';
+/** Los temas que atiende el asistente, para decirlo igual en todos los avisos. */
+const TEMAS = 'agua, saneamiento y las tareas de su JASS';
 export const MENSAJE_SIN_EVIDENCIA =
-  'No se encontró evidencia suficiente en los documentos disponibles. Reformule la pregunta o consulte al responsable técnico de su JASS.';
+  `No se encontró evidencia suficiente en los documentos disponibles. Este asistente solo responde sobre ${TEMAS}: reformule la pregunta o consulte al responsable técnico.`;
+/** El modelo declaró que la pregunta trata de otra cosa y la base no la responde (s2d). */
+export const MENSAJE_FUERA_DE_TEMA =
+  `Esa pregunta no viene al caso: este asistente solo responde sobre ${TEMAS}. Pregunte, por ejemplo, cómo tomar una muestra de agua o cómo registrar una medición.`;
+/** El modelo declaró que las páginas de la base no responden la pregunta (s2d). */
+export const MENSAJE_SIN_INFORMACION =
+  'No se encontró evidencia: los documentos disponibles no tienen información para responder esa pregunta. Reformúlela o consulte al responsable técnico de su JASS.';
 export const ADVERTENCIA_EJEMPLO = 'Los documentos de este corpus son de EJEMPLO y no están aprobados: no los use como procedimiento.';
