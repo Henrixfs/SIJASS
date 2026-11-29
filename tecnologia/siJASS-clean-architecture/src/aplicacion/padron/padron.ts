@@ -20,6 +20,7 @@ import type { RepositoriosAcceso } from '../../dominio/puertos-acceso.js';
 import { esDni } from '../../dominio/documento.js';
 import { ErrorDatoInvalido } from '../../dominio/errores.js';
 import { aplicarClaveTemporal, auditar, enJass, prepararClaveTemporal, recursoAjeno, type DependenciasAcceso } from '../acceso/comun.js';
+import { ListadoEnCache } from './listado-en-cache.js';
 
 /** Estado del acceso de un asociado, sin exponer datos de su cuenta. */
 export type EstadoAcceso = 'sin-acceso' | 'activo' | 'inactivo';
@@ -144,18 +145,29 @@ function estadoDeAcceso(membresias: readonly { asociadoId: string | null; estado
 }
 
 export class ListarAsociados {
-  constructor(private readonly d: DependenciasAcceso) {}
+  private readonly enCache: ListadoEnCache | undefined;
+
+  constructor(private readonly d: DependenciasAcceso) {
+    this.enCache = d.cache === undefined ? undefined : new ListadoEnCache(d.cache);
+  }
 
   async ejecutar(actor: ContextoAcceso): Promise<ResumenAsociado[]> {
     exigirPermiso(actor, 'padron.leer');
-    const ahora = this.d.reloj.ahora();
+    const periodo = periodoActual(this.d.reloj.ahora());
+    const calcular = () => this.calcular(actor, periodo);
+    if (this.enCache === undefined) return calcular();
+    // Primero la marca y después los datos: lo guardado bajo una marca nunca es más antiguo que ella.
+    const marca = await enJass(this.d, actor)((r) => r.asociados.versionPadron(actor.jassId));
+    return marca === undefined ? calcular() : this.enCache.obtener({ jassId: actor.jassId, periodo, marca }, calcular);
+  }
+
+  private calcular(actor: ContextoAcceso, periodo: string): Promise<ResumenAsociado[]> {
     return this.d.unidadDeTrabajo.ejecutar(async (r) => {
       // Cuatro consultas por JASS, sin importar cuántos asociados haya (antes eran dos por asociado).
       const asociados = await r.asociados.listar(actor.jassId);
       const membresias = await r.membresias.listarDeAsociados(actor.jassId);
       const cuotas = await r.cuotas.listarPorJass(actor.jassId);
       const pagos = await r.pagos.listarPorJass(actor.jassId);
-      const periodo = periodoActual(ahora);
       const cuotasDe = new Map<string, Cuota[]>();
       for (const c of cuotas) cuotasDe.set(c.asociadoId, [...(cuotasDe.get(c.asociadoId) ?? []), c]);
       const asociadoDeCuota = new Map(cuotas.map((c) => [c.id, c.asociadoId]));

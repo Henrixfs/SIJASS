@@ -1,15 +1,16 @@
-/** Punto de entrada de la API: `npm run api` (requiere `JWT_SECRET` y `DATABASE_URL`). */
+/** Punto de entrada de la API: `npm run api` (requiere `JWT_SECRET` y `DATABASE_URL`; `REDIS_URL` es opcional). */
 import { crearAplicacion } from './aplicacion.js';
 import { componer } from './composicion.js';
 import { leerConfiguracion } from './config.js';
 
 const config = leerConfiguracion();
-const { pool, casos } = componer(config); // lanza ErrorCorpus si el manifiesto del asistente no es válido
+const { pool, casos, cache } = componer(config); // lanza ErrorCorpus si el manifiesto del asistente no es válido
 const app = await crearAplicacion({ casos, origenesPermitidos: config.origenesPermitidos, directorioWeb: config.directorioWeb, archivoOpenapi: config.archivoOpenapi, confiarEnProxy: config.confiarEnProxy });
 
 const cerrar = async (): Promise<void> => {
   await app.close();
   await pool.end();
+  cache?.cerrar();
   process.exit(0);
 };
 process.on('SIGINT', () => void cerrar());

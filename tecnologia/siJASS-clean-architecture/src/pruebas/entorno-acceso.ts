@@ -7,6 +7,7 @@ import type { DependenciasAcceso } from '../aplicacion/acceso/comun.js';
 import { construirCasos, type Casos } from '../aplicacion/casos.js';
 import type { ContextoAcceso, ContextoPlataforma } from '../dominio/acceso.js';
 import type { GeneradorIds, Reloj, UnidadDeTrabajo } from '../dominio/puertos.js';
+import type { CacheTexto } from '../dominio/puertos-cache.js';
 import { UnidadDeTrabajoMemoria } from '../infraestructura/memoria.js';
 import { cargarCorpus, DIRECTORIO_CORPUS_EJEMPLO } from '../infraestructura/corpus-archivo.js';
 import type { Corpus } from '../dominio/asistente/corpus.js';
@@ -44,7 +45,7 @@ export interface Entorno {
 /** Dependencias con reloj fijo y contraseñas baratas. `ids` aleatorios por defecto (PostgreSQL). */
 export function crearEntorno(
   unidadDeTrabajo: UnidadDeTrabajoAcceso,
-  opciones: { secuencial?: boolean; reloj?: RelojFijo; mediciones?: UnidadDeTrabajo; corpus?: Corpus; limitador?: LimitadorDeIntentos } = {},
+  opciones: { secuencial?: boolean; reloj?: RelojFijo; mediciones?: UnidadDeTrabajo; corpus?: Corpus; limitador?: LimitadorDeIntentos; cache?: CacheTexto } = {},
 ): Entorno {
   const reloj = opciones.reloj ?? new RelojFijo(AHORA_PRUEBAS);
   const ids: GeneradorIds = opciones.secuencial ? new GeneradorIdsSecuencial() : new GeneradorIdsAleatorio();
@@ -57,6 +58,7 @@ export function crearEntorno(
     claves: new GeneradorClavesAleatorio(),
     // Las pruebas no envían origen salvo las del límite, que construyen su propio entorno.
     limitador: opciones.limitador ?? new LimitadorDeIntentosMemoria(),
+    cache: opciones.cache,
   };
   return { dependencias, casos: construirCasos(dependencias, opciones.mediciones ?? new UnidadDeTrabajoMemoria(), opciones.corpus ?? cargarCorpus(fileURLToPath(DIRECTORIO_CORPUS_EJEMPLO))), reloj };
 }

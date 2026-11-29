@@ -2,6 +2,7 @@ import type { ActorAutenticado, Usuario } from '../../dominio/acceso.js';
 import { canonicalizarClave } from '../../dominio/claves/claves.js';
 import { ErrorAccesoDenegado, ErrorDatoInvalido } from '../../dominio/errores.js';
 import type { GeneradorIds, Reloj } from '../../dominio/puertos.js';
+import type { CacheTexto } from '../../dominio/puertos-cache.js';
 import type {
   ContextoTransaccion,
   GeneradorClaves,
@@ -22,6 +23,8 @@ export interface DependenciasAcceso {
   readonly claves: GeneradorClaves;
   /** Límite de intentos de inicio de sesión por origen (s2a, design.md D9). */
   readonly limitador: LimitadorDeIntentos;
+  /** Caché opcional del listado del padrón (s2c); sin ella el listado se calcula siempre. */
+  readonly cache?: CacheTexto;
 }
 
 /** Origen de los eventos de auditoría de este contexto. */

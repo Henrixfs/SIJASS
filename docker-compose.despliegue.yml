@@ -39,11 +39,35 @@ services:
       # Poner TRUST_PROXY=1 SOLO detrás del proxy HTTPS (perfil `https`) y sin publicar el puerto 3000:
       # así el límite de intentos fallidos cuenta por la dirección real y no por la del proxy.
       TRUST_PROXY: ${TRUST_PROXY:-}
+      # Caché opcional del listado del padrón (perfil `cache`); vacío = sin caché.
+      REDIS_URL: ${REDIS_URL:-}
       # ASISTENTE_CORPUS_DIR: /corpus   # al incorporar el corpus aprobado (montar un volumen de solo lectura)
     depends_on:
       migrar: { condition: service_completed_successfully }
     ports:
       - "${SIJASS_PUERTO:-3000}:3000"
+    restart: unless-stopped
+
+  # Caché opcional del listado del padrón (s2c, ADR-018): perfil `cache`. Para activarla, defina en
+  # `.env.despliegue` SIJASS_REDIS_CLAVE y REDIS_URL=redis://:<clave>@redis:6379 y añada
+  # `--profile cache`. Sin puerto publicado, con clave obligatoria y sin guardar en disco.
+  redis:
+    image: redis:7
+    profiles: ["cache"]
+    user: redis
+    environment:
+      SIJASS_REDIS_CLAVE: ${SIJASS_REDIS_CLAVE:-}
+    command:
+      - sh
+      - -c
+      - 'test -n "$$SIJASS_REDIS_CLAVE" || { echo "defina SIJASS_REDIS_CLAVE" >&2; exit 1; }; exec redis-server --requirepass "$$SIJASS_REDIS_CLAVE" --save "" --appendonly no --maxmemory 128mb --maxmemory-policy allkeys-lru'
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$SIJASS_REDIS_CLAVE\" redis-cli ping | grep -q PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
     restart: unless-stopped
 
   # HTTPS automático delante de la API cuando exista dominio (perfil `https`). NO verificado sin dominio.

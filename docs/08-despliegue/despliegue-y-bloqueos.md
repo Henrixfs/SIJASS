@@ -10,6 +10,7 @@
 | PostgreSQL + migraciones + API con un comando | [`docker-compose.despliegue.yml`](../../docker-compose.despliegue.yml) | Local y CI |
 | Sonda `GET /v1/salud` | `tecnologia/siJASS-clean-architecture/src/api` | Pruebas de integración (incluida la base caída: `503` sin detalles) |
 | Caché estática: `/assets/*` inmutable con `ETag`, `index.html` y rutas de la interfaz con `no-cache`, `/v1/*` con `no-store` | `src/api/aplicacion.ts` | Pruebas HTTP y `scripts/verificar-despliegue.mjs` |
+| Caché **opcional** del listado del padrón en Redis (ADR-018): perfil `cache`, con clave obligatoria (`SIJASS_REDIS_CLAVE`), `REDIS_URL`, sin puerto publicado ni escritura en disco. Requiere la migración `0007` | [`docker-compose.despliegue.yml`](../../docker-compose.despliegue.yml) y [`.env.despliegue.example`](../../.env.despliegue.example) | Local: arranque con clave y rechazo sin ella; **no desplegado** |
 | Verificación del despliegue (DNS, TLS, HSTS, redirección, cabeceras, caché, salud) | [`scripts/verificar-despliegue.mjs`](../../scripts/verificar-despliegue.mjs) | Local y CI; DNS, TLS, HSTS y redirección salen como **no aplicable** sin dominio |
 | Contrato OpenAPI de las 35 operaciones (24 hasta `s1e`; las nuevas son de acceso, equipo y plataforma de `s2a`), con prueba de coherencia | [`docs/api/openapi.yaml`](../api/openapi.yaml) | `npm test` |
 | Escenario de carga k6 con rampa gradual hasta 2.000 usuarios | [`tecnologia/carga/`](../../tecnologia/carga/) | Humo y rampa **locales** (ver §4) |

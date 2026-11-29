@@ -10,7 +10,7 @@ Los drivers articulan requisitos, atributos de calidad y restricciones con las d
 | DA02 | Ausencia de dataset fotográfico DPD | RC06, RC07, RF06, RF07 | Registro manual; visión artificial solo como investigación futura | ADR-003 |
 | DA03 | Teléfonos de recursos limitados | RC02, RNF02, RNF08 | Frontend liviano, sin modelos de IA locales obligatorios | ADR-002, ADR-003 |
 | DA04 | Integridad y trazabilidad de los registros | RF07, RF08, RF11, RNF03 | Revisiones, auditoría, autor, método y valor original conservado | ADR-004, ADR-006 |
-| DA05 | Equipo pequeño y presupuesto limitado | RC03, RC04 | Monolito modular NestJS y despliegue sencillo; sin infraestructura opcional | ADR-001, ADR-009 |
+| DA05 | Equipo pequeño y presupuesto limitado | RC03, RC04 | Monolito modular NestJS y despliegue sencillo; sin infraestructura opcional | ADR-001, ADR-009, ADR-018 |
 | DA06 | Acceso segmentado por JASS | RC05, RC10, RNF05 | JASS en el modelo de datos, autorización por recurso y auditoría | ADR-008 |
 | DA07 | Evolución independiente de clientes | RC14, RNF07 | API REST/OpenAPI, puertos y adaptadores, contratos versionados | ADR-006, ADR-011 |
 | DA08 | Acceso web instalable | RC08, RNF08 | React + TypeScript + Vite con `vite-plugin-pwa` (Workbox) | ADR-002 |

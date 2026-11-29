@@ -335,6 +335,11 @@ export class AsociadosPostgres implements RepositorioAsociados {
     const { rowCount } = await this.db.query("UPDATE asociado SET estado = 'baja' WHERE jass_id = $1 AND id = $2", [jassId, id]);
     return rowCount === 1;
   }
+  // La marca la cambian los disparadores de la migración `0007`.
+  async versionPadron(jassId: string): Promise<string | undefined> {
+    const { rows } = await this.db.query<{ marca: string }>('SELECT marca FROM version_padron WHERE jass_id = $1', [jassId]);
+    return rows[0]?.marca;
+  }
 }
 
 interface FilaCuota {

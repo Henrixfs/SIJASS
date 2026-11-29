@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Membresia, Sesion, Usuario } from '../dominio/acceso.js';
 import { ErrorConflicto } from '../dominio/errores.js';
 import type { Asociado, Cuota, Pago, ReversaPago } from '../dominio/padron.js';
@@ -301,6 +302,12 @@ class AsociadosMemoria implements RepositorioAsociados {
     if (!a) return false;
     this.e.asociados.set(id, { ...a, estado: 'baja' });
     return true;
+  }
+  // Sin disparadores: la marca es el resumen del contenido del que se calcula el listado.
+  async versionPadron(jassId: string): Promise<string> {
+    const delaJass = <T extends { jassId: string | null }>(filas: Map<string, T>) => [...filas.values()].filter((f) => f.jassId === jassId);
+    const contenido = [delaJass(this.e.asociados), delaJass(this.e.membresias), delaJass(this.e.cuotas), delaJass(this.e.pagos)];
+    return createHash('sha256').update(JSON.stringify(contenido)).digest('hex');
   }
 }
 

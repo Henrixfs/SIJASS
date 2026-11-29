@@ -349,6 +349,53 @@ describe('padrón, cuotas y pagos', () => {
     }
   });
 
+  describe('marca de versión del padrón (s2c)', () => {
+    const marca = (jassId: string) => base.ejecutar((r) => r.asociados.versionPadron(jassId), { jassId });
+
+    /** La escritura cambia la marca de la JASS A y deja la de la B como estaba. */
+    async function cambiaLaMarca<T>(accion: () => Promise<T>): Promise<T> {
+      const antes = await marca(esc.jassA);
+      const ajena = await marca(esc.jassB);
+      const resultado = await accion();
+      const despues = await marca(esc.jassA);
+      assert.ok(despues !== undefined, 'la JASS con datos tiene marca');
+      assert.notEqual(despues, antes);
+      assert.equal(await marca(esc.jassB), ajena);
+      return resultado;
+    }
+
+    test('cada escritura que afecta al listado cambia la marca, y solo en su JASS', async () => {
+      const actor = esc.tesoreroA.actor;
+      const x = await cambiaLaMarca(() => e.casos.registrarAsociado.ejecutar(actor, { nombre: 'Marca Prueba', documento: nuevoDni() }));
+      await cambiaLaMarca(() => e.casos.crearAcceso.ejecutar(actor, x.id));
+      await cambiaLaMarca(() => e.casos.generarCuotas.ejecutar(actor, { periodo: '2026-07', importeCentimos: 700 }));
+      const cuota = (await e.casos.estadoDeCuenta.ejecutar(actor, x.id)).cuotas[0].id;
+      const { pago } = await cambiaLaMarca(() => e.casos.registrarPago.ejecutar(actor, { cuotaId: cuota, importeCentimos: 100, comprobante: 'MARCA' }, nuevaClave()));
+      await cambiaLaMarca(() => e.casos.reversarPago.ejecutar(actor, pago.id, { motivo: 'prueba' }));
+      await cambiaLaMarca(() => e.casos.darDeBaja.ejecutar(actor, x.id));
+    });
+
+    test('leer, o repetir una operación que no escribe filas, no cambia la marca', async () => {
+      await e.casos.generarCuotas.ejecutar(esc.tesoreroA.actor, { periodo: '2026-07', importeCentimos: 700 });
+      const antes = await marca(esc.jassA);
+      await e.casos.listarAsociados.ejecutar(esc.tesoreroA.actor);
+      await e.casos.estadoDeCuenta.ejecutar(esc.tesoreroA.actor, esc.asociadoA1.id);
+      const repetida = await e.casos.generarCuotas.ejecutar(esc.tesoreroA.actor, { periodo: '2026-07', importeCentimos: 700 });
+      assert.equal(repetida.creadas, 0);
+      assert.equal(await marca(esc.jassA), antes);
+    });
+
+    test('una transacción revertida no cambia la marca', async () => {
+      const rota = fabrica((repos) => ({
+        ...repos,
+        auditoria: { ...repos.auditoria, registrar: async () => { throw new Error('fallo forzado'); }, listarPorJass: repos.auditoria.listarPorJass, listarSinJass: repos.auditoria.listarSinJass },
+      }));
+      const antes = await marca(esc.jassA);
+      await assert.rejects(crearEntorno(rota).casos.registrarAsociado.ejecutar(esc.tesoreroA.actor, { nombre: 'No Queda', documento: nuevoDni() }), /fallo forzado/);
+      assert.equal(await marca(esc.jassA), antes);
+    });
+  });
+
   describe('cuentas de acceso de asociados', () => {
     test('clave generada solo en la respuesta; documento que no es DNI → 422; baja, ajeno y sin permiso → rechazo', async () => {
       const dni = nuevoDni();
