@@ -1,10 +1,10 @@
 /**
- * Datos reales para las pantallas v3: se arman en el navegador con los endpoints que ya existen
- * (padrón, estados de cuenta, reservorios, mediciones e incidencias). Nada es de ejemplo.
+ * Datos reales para las pantallas v3: la caja llega ya sumada por la API; el servicio se arma en el
+ * navegador con los reservorios, sus mediciones y las incidencias. Nada es de ejemplo.
  */
 import { useCallback } from 'react';
 import { ErrorApi, type ClienteApi } from '../api/cliente';
-import type { EstadoDeCuenta, ResumenAsociado, VistaCuota, VistaPago } from '../api/tipos';
+import type { PaginaPagos, ResumenCaja } from '../api/tipos';
 import { useApp } from '../contexto';
 import { useCarga } from '../hooks';
 import type { Incidencia } from '../lib/incidencias';
@@ -62,25 +62,33 @@ export function valorCloro(v: number): string {
   return v.toLocaleString('es-PE', { minimumFractionDigits: 1, maximumFractionDigits: 3 });
 }
 
-// ───────────────────────── Caja: padrón + estados de cuenta ─────────────────────────
+// ───────────────────────── Caja ─────────────────────────
 
-export type PagoDe = VistaPago & { asociadoId: string; nombre: string };
-export interface Totales {
-  emitido: number;
-  cobrado: number;
-  pendiente: number;
-  pct: number;
-  porMes: Array<{ periodo: string; emitido: number; cobrado: number }>;
-  conSaldo: ResumenAsociado[];
-  pagos: PagoDe[];
-  importeCuota: number | null;
+export const PAGOS_POR_PAGINA = 30;
+
+/** Porcentaje cobrado de lo emitido. */
+export const porcentajeCobrado = (r: Pick<ResumenCaja, 'emitidoCentimos' | 'cobradoCentimos'>) =>
+  (r.emitidoCentimos ? Math.round((r.cobradoCentimos / r.emitidoCentimos) * 100) : 0);
+
+/** Los meses del resumen como los pide la gráfica. */
+export const columnasDe = (r: Pick<ResumenCaja, 'porMes'>) =>
+  r.porMes.map((m) => ({ periodo: m.periodo, emitido: m.emitidoCentimos, cobrado: m.cobradoCentimos }));
+
+/** Cifras de la caja (solo Consejo y Tesorería). */
+export function useResumenCaja() {
+  const { api } = useApp();
+  const cargar = useCallback(() => api.solicitar<ResumenCaja>('GET', '/v1/caja/resumen'), [api]);
+  return useCarga(cargar);
 }
-export interface Caja {
-  asociados: ResumenAsociado[];
-  cuentas: Record<string, EstadoDeCuenta>;
-  totales: Totales;
-  /** Algún estado de cuenta no se pudo leer: las cifras son parciales. */
-  incompleta: boolean;
+
+/** Una página de pagos, del más reciente al más antiguo. `pedida` dice a cuál responde lo que hay. */
+export function usePagos(pagina: number) {
+  const { api } = useApp();
+  const cargar = useCallback(
+    async () => ({ pedida: pagina, ...(await api.solicitar<PaginaPagos>('GET', `/v1/pagos?pagina=${pagina}&limite=${PAGOS_POR_PAGINA}`)) }),
+    [api, pagina],
+  );
+  return useCarga(cargar);
 }
 
 async function enParalelo<T, R>(lista: T[], limite: number, tarea: (x: T) => Promise<R>): Promise<R[]> {
@@ -94,60 +102,6 @@ async function enParalelo<T, R>(lista: T[], limite: number, tarea: (x: T) => Pro
   };
   await Promise.all(Array.from({ length: Math.min(limite, lista.length) }, trabajador));
   return salida;
-}
-
-export function calcularTotales(asociados: ResumenAsociado[], cuentas: Record<string, EstadoDeCuenta>): Totales {
-  const cuotas: Array<VistaCuota & { asociadoId: string }> = [];
-  const pagos: PagoDe[] = [];
-  for (const a of asociados) {
-    const c = cuentas[a.id];
-    if (!c) continue;
-    c.cuotas.forEach((x) => cuotas.push({ ...x, asociadoId: a.id }));
-    c.pagos.forEach((p) => pagos.push({ ...p, asociadoId: a.id, nombre: a.nombre }));
-  }
-  const emitido = cuotas.reduce((s, c) => s + c.importeCentimos, 0);
-  const pendienteCuotas = cuotas.reduce((s, c) => s + c.pendienteCentimos, 0);
-  const pendiente = cuotas.length ? pendienteCuotas : asociados.reduce((s, a) => s + Math.max(0, a.saldoCentimos), 0);
-  const periodos = [...new Set(cuotas.map((c) => c.periodo))].sort();
-  const porMes = periodos.slice(-4).map((periodo) => {
-    const de = cuotas.filter((c) => c.periodo === periodo);
-    const e = de.reduce((s, c) => s + c.importeCentimos, 0);
-    return { periodo, emitido: e, cobrado: e - de.reduce((s, c) => s + c.pendienteCentimos, 0) };
-  });
-  const ultimo = periodos.at(-1);
-  const importes = cuotas.filter((c) => c.periodo === ultimo).map((c) => c.importeCentimos);
-  pagos.sort((a, b) => Date.parse(b.pagadoEn) - Date.parse(a.pagadoEn));
-  return {
-    emitido, pendiente, cobrado: emitido - pendienteCuotas,
-    pct: emitido ? Math.round(((emitido - pendienteCuotas) / emitido) * 100) : 0,
-    porMes,
-    conSaldo: asociados.filter((a) => a.estado === 'activo' && a.saldoCentimos > 0),
-    pagos,
-    importeCuota: importes.length && importes.every((x) => x === importes[0]) ? importes[0] : null,
-  };
-}
-
-export async function cargarCaja(api: ClienteApi): Promise<Caja> {
-  const { asociados } = await api.solicitar<{ asociados: ResumenAsociado[] }>('GET', '/v1/asociados');
-  let incompleta = false;
-  const leidas = await enParalelo(asociados, 6, async (a) => {
-    try {
-      return await api.solicitar<EstadoDeCuenta>('GET', `/v1/asociados/${a.id}/estado-de-cuenta`);
-    } catch {
-      incompleta = true;
-      return null;
-    }
-  });
-  const cuentas: Record<string, EstadoDeCuenta> = {};
-  leidas.forEach((c, i) => { if (c) cuentas[asociados[i].id] = c; });
-  return { asociados, cuentas, totales: calcularTotales(asociados, cuentas), incompleta };
-}
-
-/** Padrón con el estado de cuenta de cada asociado (solo Consejo y Tesorería). */
-export function useCaja(activa = true) {
-  const { api } = useApp();
-  const cargar = useCallback(() => (activa ? cargarCaja(api) : Promise.resolve(null)), [api, activa]);
-  return useCarga(cargar);
 }
 
 // ───────────────────────── Servicio: reservorios y lecturas ─────────────────────────

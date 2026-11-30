@@ -66,21 +66,12 @@ export async function armarEstadoDeCuenta(
   const pagos = await repos.pagos.listarPorAsociado(jassId, asociado.id);
   const periodo = periodoActual(ahora);
   const periodoDe = new Map(cuotas.map((c) => [c.id, c.periodo]));
+  const pagosPorCuota = agrupar(pagos, (p) => p.cuotaId);
   return {
     asociado: { id: asociado.id, nombre: asociado.nombre, documento: asociado.documento, estado: asociado.estado },
     saldoCentimos: saldoAsociado(cuotas, pagos, periodo),
     periodoActual: periodo,
-    cuotas: cuotas.map((c) => {
-      const delaCuota = pagos.filter((p) => p.cuotaId === c.id);
-      return {
-        id: c.id,
-        periodo: c.periodo,
-        importeCentimos: c.importeCentimos,
-        pagadoCentimos: totalVigente(delaCuota),
-        pendienteCentimos: pendienteDeCuota(c, delaCuota),
-        estado: estadoCuota(c, delaCuota),
-      };
-    }),
+    cuotas: cuotas.map((c) => vistaCuota(c, pagosPorCuota.get(c.id) ?? [])),
     // Del más reciente al más antiguo, que es como se lee un historial.
     pagos: [...pagos].reverse().map((p) => ({
       id: p.id,
@@ -137,6 +128,37 @@ export interface ResumenAsociado {
   readonly acceso: EstadoAcceso;
 }
 
+type FiltroPadron = 'todos' | 'deuda' | 'dia' | 'activos' | 'baja';
+
+export function agrupar<K, V>(datos: Iterable<V>, clave: (dato: V) => K): Map<K, V[]> {
+  const grupos = new Map<K, V[]>();
+  for (const dato of datos) {
+    const k = clave(dato);
+    const grupo = grupos.get(k);
+    if (grupo) grupo.push(dato);
+    else grupos.set(k, [dato]);
+  }
+  return grupos;
+}
+
+export function vistaCuota(c: Cuota, pagos: readonly Pago[]): VistaCuota {
+  return {
+    id: c.id, periodo: c.periodo, importeCentimos: c.importeCentimos,
+    pagadoCentimos: totalVigente(pagos),
+    pendienteCentimos: pendienteDeCuota(c, pagos),
+    estado: estadoCuota(c, pagos),
+  };
+}
+
+/** Página y tamaño de un listado, como llegan en la consulta; sin ellos, la primera de 30. */
+export function leerPaginacion(pagina: unknown, limite: unknown, codigo: string): { pagina: number; limite: number } {
+  const entero = (v: unknown) => typeof v === 'string' && /^[1-9][0-9]*$/.test(v) && Number.isSafeInteger(Number(v));
+  const p = pagina ?? '1';
+  const l = limite ?? '30';
+  if (!entero(p) || !entero(l) || Number(l) > 50) throw new ErrorDatoInvalido(codigo, 'página o límite inválido');
+  return { pagina: Number(p), limite: Number(l) };
+}
+
 /** `activa` y con la cuenta activa es `activo`; una membresía inactiva, `inactivo`; ninguna, `sin-acceso`. */
 function estadoDeAcceso(membresias: readonly { asociadoId: string | null; estado: 'activa' | 'inactiva' }[], asociadoId: string): EstadoAcceso {
   const propias = membresias.filter((m) => m.asociadoId === asociadoId);
@@ -161,29 +183,73 @@ export class ListarAsociados {
     return marca === undefined ? calcular() : this.enCache.obtener({ jassId: actor.jassId, periodo, marca }, calcular);
   }
 
+  async pagina(actor: ContextoAcceso, consulta: { pagina: unknown; limite: unknown; texto: unknown; filtro: unknown }) {
+    exigirPermiso(actor, 'padron.leer');
+    const { texto = '', filtro = 'todos' } = consulta;
+    const filtros: readonly FiltroPadron[] = ['todos', 'deuda', 'dia', 'activos', 'baja'];
+    const { pagina, limite: tamano } = leerPaginacion(consulta.pagina, consulta.limite, 'consulta-padron-invalida');
+    if (typeof texto !== 'string' || texto.length > 120 || !filtros.includes(filtro as FiltroPadron)) {
+      throw new ErrorDatoInvalido('consulta-padron-invalida', 'búsqueda o filtro inválido');
+    }
+    const periodo = periodoActual(this.d.reloj.ahora());
+    const termino = texto.trim().toLocaleLowerCase('es-PE');
+    return this.conPadron(actor, periodo, (asociados, cuotasDe, pagosPorCuota) => {
+      const contadores = { todos: asociados.length, deuda: 0, dia: 0, activos: 0, baja: 0 };
+      let pendienteCentimos = 0;
+      const coincidencias = asociados.filter((a) => {
+        const grupo = a.estado === 'baja' ? 'baja' : a.saldoCentimos > 0 ? 'deuda' : 'dia';
+        contadores[grupo]++;
+        if (a.estado === 'activo') contadores.activos++;
+        for (const cuota of cuotasDe.get(a.id) ?? []) {
+          pendienteCentimos += pendienteDeCuota(cuota, pagosPorCuota.get(cuota.id) ?? []);
+        }
+        return (filtro === 'todos' || filtro === grupo || (filtro === 'activos' && a.estado === 'activo')) &&
+          `${a.nombre} ${a.documento}`.toLocaleLowerCase('es-PE').includes(termino);
+      });
+      const actual = Math.min(pagina, Math.max(1, Math.ceil(coincidencias.length / tamano)));
+      const inicio = (actual - 1) * tamano;
+      return {
+        asociados: coincidencias.slice(inicio, inicio + tamano).map((a) => {
+          const cuotas = cuotasDe.get(a.id) ?? [];
+          return {
+            ...a,
+            cuotas: cuotas.slice(-4).map((c) => vistaCuota(c, pagosPorCuota.get(c.id) ?? [])),
+            pagoParcial: cuotas.some((c) => estadoCuota(c, pagosPorCuota.get(c.id) ?? []) === 'parcial'),
+          };
+        }),
+        pagina: actual, limite: tamano, coincidencias: coincidencias.length, contadores, pendienteCentimos,
+      };
+    });
+  }
+
   private calcular(actor: ContextoAcceso, periodo: string): Promise<ResumenAsociado[]> {
+    return this.conPadron(actor, periodo, (asociados) => asociados);
+  }
+
+  private conPadron<T>(actor: ContextoAcceso, periodo: string,
+    proyectar: (asociados: ResumenAsociado[], cuotasDe: Map<string, Cuota[]>, pagosPorCuota: Map<string, Pago[]>) => T): Promise<T> {
     return this.d.unidadDeTrabajo.ejecutar(async (r) => {
       // Cuatro consultas por JASS, sin importar cuántos asociados haya (antes eran dos por asociado).
       const asociados = await r.asociados.listar(actor.jassId);
       const membresias = await r.membresias.listarDeAsociados(actor.jassId);
       const cuotas = await r.cuotas.listarPorJass(actor.jassId);
       const pagos = await r.pagos.listarPorJass(actor.jassId);
-      const cuotasDe = new Map<string, Cuota[]>();
-      for (const c of cuotas) cuotasDe.set(c.asociadoId, [...(cuotasDe.get(c.asociadoId) ?? []), c]);
-      const asociadoDeCuota = new Map(cuotas.map((c) => [c.id, c.asociadoId]));
-      const pagosDe = new Map<string, Pago[]>();
-      for (const p of pagos) {
-        const dueno = asociadoDeCuota.get(p.cuotaId);
-        if (dueno !== undefined) pagosDe.set(dueno, [...(pagosDe.get(dueno) ?? []), p]);
-      }
-      return asociados.map((a) => ({
-        id: a.id,
-        nombre: a.nombre,
-        documento: a.documento,
-        estado: a.estado,
-        saldoCentimos: saldoAsociado(cuotasDe.get(a.id) ?? [], pagosDe.get(a.id) ?? [], periodo),
-        acceso: estadoDeAcceso(membresias, a.id),
-      }));
+      const cuotasDe = agrupar(cuotas, (c) => c.asociadoId);
+      const pagosPorCuota = agrupar(pagos, (p) => p.cuotaId);
+      const accesos = agrupar(membresias, (m) => m.asociadoId);
+      const resumen = asociados.map((a) => {
+        const propias = cuotasDe.get(a.id) ?? [];
+        const pagosPropios = propias.flatMap((c) => pagosPorCuota.get(c.id) ?? []);
+        return {
+          id: a.id,
+          nombre: a.nombre,
+          documento: a.documento,
+          estado: a.estado,
+          saldoCentimos: saldoAsociado(propias, pagosPropios, periodo),
+          acceso: estadoDeAcceso(accesos.get(a.id) ?? [], a.id),
+        };
+      });
+      return proyectar(resumen, cuotasDe, pagosPorCuota);
     }, { jassId: actor.jassId });
   }
 }
@@ -199,7 +265,8 @@ export class ConsultarEstadoDeCuenta {
       const asociado = await r.asociados.buscar(actor.jassId, asociadoId);
       if (!asociado) throw recursoAjeno();
       const cuenta = await armarEstadoDeCuenta(r, actor.jassId, asociado, ahora);
-      return { ...cuenta, acceso: estadoDeAcceso(await r.membresias.listarDeAsociados(actor.jassId), asociado.id) };
+      // Solo las membresías de este asociado: leer las de toda la JASS crece con el padrón.
+      return { ...cuenta, acceso: estadoDeAcceso(await r.membresias.listarDeAsociado(actor.jassId, asociado.id), asociado.id) };
     }, { jassId: actor.jassId });
   }
 }

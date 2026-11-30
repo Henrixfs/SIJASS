@@ -13,6 +13,7 @@ import {
   RegistrarAsociado,
   RestablecerClaveAsociado,
 } from './padron/padron.js';
+import { ConsultarResumenDeCaja, ListarPagos } from './padron/caja.js';
 import { ConsultarPago, RegistrarPago, ReversarPago } from './padron/pagos.js';
 import { ConsultarCatalogo, ConsultarHistorial, RegistrarMedicionAutorizada } from './mediciones-autorizadas.js';
 import { RegistrarMedicion } from './registrar-medicion.js';
@@ -70,6 +71,8 @@ export interface Casos {
   readonly registrarPago: RegistrarPago;
   readonly reversarPago: ReversarPago;
   readonly consultarPago: ConsultarPago;
+  readonly resumenDeCaja: ConsultarResumenDeCaja;
+  readonly listarPagos: ListarPagos;
   readonly crearReservorio: CrearReservorio;
   readonly listarReservorios: ListarReservorios;
   readonly registrarMedicion: RegistrarMedicionAutorizada;
@@ -131,6 +134,8 @@ export function construirCasos(d: DependenciasAcceso, unidadMediciones: UnidadDe
     registrarPago: new RegistrarPago(d),
     reversarPago: new ReversarPago(d),
     consultarPago: new ConsultarPago(d),
+    resumenDeCaja: new ConsultarResumenDeCaja(d),
+    listarPagos: new ListarPagos(d),
     crearReservorio: new CrearReservorio(d),
     listarReservorios: new ListarReservorios(d),
     registrarMedicion: new RegistrarMedicionAutorizada(new RegistrarMedicion({ unidadDeTrabajo: unidadMediciones, reloj: d.reloj, ids: d.ids })),

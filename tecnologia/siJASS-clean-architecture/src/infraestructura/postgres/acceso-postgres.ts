@@ -260,6 +260,13 @@ export class MembresiasPostgres implements RepositorioMembresias {
     const { rows } = await this.db.query<FilaMembresia>("SELECT * FROM membresia WHERE jass_id = $1 AND perfil = 'asociado'", [jassId]);
     return rows.map(aMembresia);
   }
+  async listarDeAsociado(jassId: string, asociadoId: string): Promise<Membresia[]> {
+    const { rows } = await this.db.query<FilaMembresia>(
+      "SELECT * FROM membresia WHERE jass_id = $1 AND asociado_id = $2 AND perfil = 'asociado'",
+      [jassId, asociadoId],
+    );
+    return rows.map(aMembresia);
+  }
 }
 
 interface FilaSesion {

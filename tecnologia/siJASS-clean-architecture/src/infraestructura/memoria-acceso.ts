@@ -252,6 +252,9 @@ class MembresiasMemoria implements RepositorioMembresias {
   async listarDeAsociados(jassId: string): Promise<Membresia[]> {
     return [...this.e.membresias.values()].filter((m) => m.jassId === jassId && m.perfil === 'asociado');
   }
+  async listarDeAsociado(jassId: string, asociadoId: string): Promise<Membresia[]> {
+    return (await this.listarDeAsociados(jassId)).filter((m) => m.asociadoId === asociadoId);
+  }
 }
 
 class SesionesMemoria implements RepositorioSesiones {

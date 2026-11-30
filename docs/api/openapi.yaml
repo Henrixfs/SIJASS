@@ -109,10 +109,41 @@ paths:
       tags: [Padrón y pagos]
       operationId: listarAsociados
       summary: Padrón de la JASS con el saldo de cada asociado (tesorero, consejo)
+      description: Sin parámetros devuelve el listado clásico. Con parámetros devuelve la página, cuotas recientes, contadores globales y total pendiente.
+      parameters:
+        - { in: query, name: pagina, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limite, schema: { type: integer, minimum: 1, maximum: 50, default: 30 } }
+        - { in: query, name: texto, schema: { type: string, maxLength: 120 } }
+        - { in: query, name: filtro, schema: { type: string, enum: [todos, deuda, dia, activos, baja], default: todos } }
       responses:
-        '200': { description: Asociados, content: { application/json: { schema: { type: object, properties: { asociados: { type: array, items: { $ref: '#/components/schemas/ResumenAsociado' } } } } } } }
+        '200':
+          description: Asociados
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [asociados]
+                properties:
+                  asociados:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/ResumenAsociado' }
+                        - type: object
+                          properties:
+                            pagoParcial: { type: boolean }
+                            cuotas: { type: array, maxItems: 4, items: { $ref: '#/components/schemas/VistaCuota' } }
+                  pagina: { type: integer, minimum: 1 }
+                  limite: { type: integer, minimum: 1, maximum: 50 }
+                  coincidencias: { type: integer, minimum: 0 }
+                  pendienteCentimos: { type: integer, minimum: 0 }
+                  contadores:
+                    type: object
+                    required: [todos, deuda, dia, activos, baja]
+                    additionalProperties: { type: integer, minimum: 0 }
         '401': { $ref: '#/components/responses/E401' }
         '403': { $ref: '#/components/responses/E403' }
+        '422': { $ref: '#/components/responses/E422' }
     post:
       tags: [Padrón y pagos]
       operationId: registrarAsociado
@@ -280,6 +311,18 @@ paths:
         '422': { $ref: '#/components/responses/E422' }
 
   /v1/pagos:
+    get:
+      tags: [Padrón y pagos]
+      operationId: listarPagos
+      summary: Pagos de la JASS por páginas, del más reciente al más antiguo (tesorero, consejo)
+      parameters:
+        - { in: query, name: pagina, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limite, schema: { type: integer, minimum: 1, maximum: 50, default: 30 } }
+      responses:
+        '200': { description: Página de pagos; pedir más allá del final devuelve la última, content: { application/json: { schema: { $ref: '#/components/schemas/PaginaDePagos' } } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '422': { $ref: '#/components/responses/E422' }
     post:
       tags: [Padrón y pagos]
       operationId: registrarPago
@@ -316,6 +359,16 @@ paths:
         '403': { $ref: '#/components/responses/E403' }
         '409': { $ref: '#/components/responses/E409' }
         '422': { $ref: '#/components/responses/E422' }
+
+  /v1/caja/resumen:
+    get:
+      tags: [Padrón y pagos]
+      operationId: resumenDeCaja
+      summary: Cifras de la caja ya calculadas, mayores saldos y últimos pagos (tesorero, consejo)
+      responses:
+        '200': { description: Resumen de la caja, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenDeCaja' } } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
 
   /v1/portal/saldo:
     get:
@@ -740,6 +793,58 @@ components:
         pagadoEn: { type: string, format: date-time }
         comprobante: { type: string }
         estado: { enum: [vigente, revertido] }
+    PagoDeCaja:
+      allOf:
+        - { $ref: '#/components/schemas/VistaPago' }
+        - type: object
+          required: [asociadoId, nombre]
+          properties:
+            asociadoId: { type: string, format: uuid }
+            nombre: { type: string }
+    PaginaDePagos:
+      type: object
+      required: [pagos, pagina, limite, total, vigentes]
+      properties:
+        pagos: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/PagoDeCaja' } }
+        pagina: { type: integer, minimum: 1 }
+        limite: { type: integer, minimum: 1, maximum: 50 }
+        total: { type: integer, minimum: 0 }
+        vigentes: { type: integer, minimum: 0 }
+    ResumenDeCaja:
+      type: object
+      required: [periodoActual, emitidoCentimos, cobradoCentimos, pendienteCentimos, porMes, importeCuotaCentimos, activos, conSaldo, mayoresSaldos, pagosVigentes, ultimosPagos]
+      properties:
+        periodoActual: { type: string }
+        emitidoCentimos: { type: integer, minimum: 0 }
+        cobradoCentimos: { type: integer, minimum: 0 }
+        pendienteCentimos: { type: integer, minimum: 0 }
+        porMes:
+          type: array
+          maxItems: 4
+          items:
+            type: object
+            required: [periodo, emitidoCentimos, cobradoCentimos]
+            properties:
+              periodo: { type: string }
+              emitidoCentimos: { type: integer, minimum: 0 }
+              cobradoCentimos: { type: integer, minimum: 0 }
+        importeCuotaCentimos: { type: [integer, 'null'] }
+        activos: { type: integer, minimum: 0 }
+        conSaldo: { type: integer, minimum: 0 }
+        mayoresSaldos:
+          type: array
+          maxItems: 2
+          items:
+            type: object
+            required: [id, nombre, saldoCentimos, cuotasPendientes, cuotas]
+            properties:
+              id: { type: string, format: uuid }
+              nombre: { type: string }
+              saldoCentimos: { type: integer }
+              cuotasPendientes: { type: integer, minimum: 0 }
+              cuotas: { type: array, maxItems: 4, items: { $ref: '#/components/schemas/VistaCuota' } }
+        pagosVigentes: { type: integer, minimum: 0 }
+        ultimosPagos: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/PagoDeCaja' } }
     EstadoDeCuenta:
       type: object
       properties:

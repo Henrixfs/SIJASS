@@ -244,7 +244,7 @@ export function Cajon({ sobre, titulo, texto, children, pie, onEnviar, cerrar, e
     const anterior = document.activeElement;
     if (typeof d.showModal === 'function') d.showModal();
     else d.setAttribute('open', '');
-    const campo = d.querySelector<HTMLElement>('.contenido input:not([type="file"]):not([disabled]), .contenido textarea, .contenido select');
+    const campo = d.querySelector<HTMLElement>('.contenido [data-foco]') ?? d.querySelector<HTMLElement>('.contenido input:not([type="file"]):not([disabled]), .contenido textarea, .contenido select');
     (campo ?? d.querySelector<HTMLElement>('.pie button[type="submit"]') ?? d.querySelector<HTMLElement>('.cerrar'))?.focus({ preventScroll: true });
     return () => {
       if (typeof d.close === 'function' && d.open) d.close();

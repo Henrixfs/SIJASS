@@ -110,6 +110,11 @@ export function suiteIdentidad(fabrica: FabricaUnidadDeTrabajoAcceso): void {
       const asociados = await uow.ejecutar((r) => r.membresias.listarDeAsociados(esc.jassA));
       assert.ok(asociados.every((m) => m.jassId === esc.jassA && m.perfil === 'asociado'));
       assert.ok(!asociados.some((m) => m.asociadoId === esc.asociadoB1.id));
+      const conCuenta = asociados.find((m) => m.asociadoId !== null)!;
+      const suyas = await uow.ejecutar((r) => r.membresias.listarDeAsociado(esc.jassA, conCuenta.asociadoId!));
+      assert.deepEqual(suyas.map((m) => m.id), asociados.filter((m) => m.asociadoId === conCuenta.asociadoId).map((m) => m.id));
+      // Con la JASS equivocada no aparece nada.
+      assert.deepEqual(await uow.ejecutar((r) => r.membresias.listarDeAsociado(esc.jassB, conCuenta.asociadoId!)), []);
     });
 
     test('revocarDeUsuario cierra todas las sesiones de la cuenta y deja intactas las de otras', async () => {

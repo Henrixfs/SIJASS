@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { App } from '../App';
 import { ClienteApi } from '../api/cliente';
+import { simularPaginaPadron } from './padron-fixture';
 import { destinoPara } from '../lib/rutas';
 import { ingresarPorDni, respuestaYo, type Usuario } from './ayudas';
 
@@ -29,7 +30,8 @@ function montar(manejador: Manejador, inicial = '/') {
     const metodo = init?.method ?? 'GET';
     const cuerpo = init?.body ? JSON.parse(init.body as string) : undefined;
     llamadas.push({ metodo, ruta: String(ruta), cuerpo });
-    return manejador(metodo, String(ruta), cuerpo) ?? json(404, { codigo: 'no-encontrado', mensaje: 'x' });
+    const respuesta = manejador(metodo, String(ruta).split('?')[0], cuerpo) ?? json(404, { codigo: 'no-encontrado', mensaje: 'x' });
+    return simularPaginaPadron(String(ruta), respuesta);
   });
   const usuario = userEvent.setup();
   render(<App api={new ClienteApi(peticion as unknown as typeof fetch)} />);

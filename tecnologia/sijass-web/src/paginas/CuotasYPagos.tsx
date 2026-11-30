@@ -3,7 +3,7 @@ import { useApp } from '../contexto';
 import { formatearSoles } from '../lib/dinero';
 import { SinPermiso } from '../ui';
 import { Av, Bt, Cargando, FalloCarga, Ic, Olas } from '../v3/base';
-import { cuando, mesDe, useCaja } from '../v3/datos';
+import { cuando, mesDe, porcentajeCobrado, usePagos, useResumenCaja } from '../v3/datos';
 import { CajonesCaja, MotivoReversa, VerMotivo, type Pedido } from './Cajones';
 import { TituloVista } from './NavegacionPersonal';
 
@@ -19,32 +19,39 @@ function Kpi({ nombre, valor, pct, clase, testid }: { nombre: string; valor: num
 /** Cuotas y pagos (maqueta v3): tres niveles de agua (emitido, cobrado, pendiente) y todos los pagos. */
 export function CuotasYPagos({ cuentaId = null }: { cuentaId?: string | null }) {
   const { navegar } = useApp();
-  const caja = useCaja();
+  const caja = useResumenCaja();
+  const [pagina, setPagina] = useState(1);
+  const lista = usePagos(pagina);
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const [motivoDe, setMotivoDe] = useState<string | null>(null);
-  if (caja.prohibido) return <SinPermiso />;
-  const datos = caja.datos;
-  const t = datos?.totales;
-  const vigentes = t?.pagos.filter((p) => p.estado === 'vigente').length ?? 0;
+  if (caja.prohibido || lista.prohibido) return <SinPermiso />;
+  const c = caja.datos;
+  const pagos = lista.datos;
+  const cambiando = !lista.error && pagos?.pedida !== pagina;
+  const paginas = pagos ? Math.max(1, Math.ceil(pagos.total / pagos.limite)) : 1;
+  const recargar = () => { void caja.recargar(); void lista.recargar(); };
   const pedidoActual: Pedido | null = cuentaId ? { tipo: 'cuenta', id: cuentaId } : pedido;
 
   return (
     <>
-      <TituloVista titulo="Cuotas y pagos" sub={t ? `${t.importeCuota !== null ? `Cuota mensual ${formatearSoles(t.importeCuota)} · ` : ''}${vigentes} ${vigentes === 1 ? 'pago vigente' : 'pagos vigentes'}` : 'Cuotas por periodo e historial de pagos'}
+      <TituloVista titulo="Cuotas y pagos" sub={c ? `${c.importeCuotaCentimos !== null ? `Cuota mensual ${formatearSoles(c.importeCuotaCentimos)} · ` : ''}${c.pagosVigentes} ${c.pagosVigentes === 1 ? 'pago vigente' : 'pagos vigentes'}` : 'Cuotas por periodo e historial de pagos'}
         acciones={<><Bt clase="borde" ic="mas" onClick={() => setPedido({ tipo: 'generar' })}>Generar cuotas</Bt><Bt clase="teal" ic="wallet" onClick={() => setPedido({ tipo: 'pago', id: null })}>Registrar pago</Bt></>} />
-      {caja.error && !datos && <FalloCarga texto={caja.error} recargar={() => void caja.recargar()} />}
-      {!datos && !caja.error && <Cargando texto="Sumando cuotas y pagos…" />}
-      {datos && t && (
+      {caja.error && <FalloCarga texto={caja.error} recargar={() => void caja.recargar()} />}
+      {!c && !caja.error && <Cargando texto="Sumando cuotas y pagos…" />}
+      {c && (
+        <div className="kpis">
+          <Kpi nombre="Emitido" valor={c.emitidoCentimos} pct={100} clase="k1" testid="kpi-emitido" />
+          <Kpi nombre="Cobrado" valor={c.cobradoCentimos} pct={porcentajeCobrado(c)} clase="k2" testid="kpi-cobrado" />
+          <Kpi nombre="Pendiente" valor={c.pendienteCentimos} pct={100 - porcentajeCobrado(c)} clase="k3" testid="kpi-pendiente" />
+        </div>
+      )}
+      {lista.error && <FalloCarga texto={lista.error} recargar={() => void lista.recargar()} />}
+      {cambiando && (c || caja.error) && <Cargando texto="Leyendo los pagos…" />}
+      {pagos && !cambiando && (
         <>
-          <div className="kpis">
-            <Kpi nombre="Emitido" valor={t.emitido} pct={100} clase="k1" testid="kpi-emitido" />
-            <Kpi nombre="Cobrado" valor={t.cobrado} pct={t.pct} clase="k2" testid="kpi-cobrado" />
-            <Kpi nombre="Pendiente" valor={t.pendiente} pct={100 - t.pct} clase="k3" testid="kpi-pendiente" />
-          </div>
-          {datos.incompleta && <p className="nota-parcial" role="status">No se pudo leer el estado de cuenta de algunas familias: las cifras son parciales.</p>}
           <div className="tabla pagos-t" data-testid="pagos-jass" role="list" aria-label="Pagos registrados">
-            {t.pagos.length === 0 && <p className="vacio-l">Todavía no hay pagos registrados.</p>}
-            {t.pagos.map((p) => (
+            {pagos.total === 0 && <p className="vacio-l">Todavía no hay pagos registrados.</p>}
+            {pagos.pagos.map((p) => (
               <div className={`fam ${p.estado}`} key={p.id} role="listitem" data-testid={`pago-${p.comprobante}`}>
                 <Av id={p.asociadoId} tam="m" />
                 <div><b>{p.nombre}</b><small>Cuota de {mesDe(p.periodo).toLowerCase()} · {p.comprobante} · {cuando(p.pagadoEn)}</small></div>
@@ -57,9 +64,14 @@ export function CuotasYPagos({ cuentaId = null }: { cuentaId?: string | null }) 
               </div>
             ))}
           </div>
+          {paginas > 1 && <nav className="filtros" aria-label="Páginas de pagos">
+            <Bt clase="borde" disabled={pagos.pagina === 1} onClick={() => setPagina(pagos.pagina - 1)}>Anterior</Bt>
+            <span>Página {pagos.pagina} de {paginas}</span>
+            <Bt clase="borde" disabled={pagos.pagina === paginas} onClick={() => setPagina(pagos.pagina + 1)}>Siguiente</Bt>
+          </nav>}
         </>
       )}
-      <CajonesCaja pedido={pedidoActual} setPedido={setPedido} caja={datos} recargar={() => void caja.recargar()} alCerrarCuenta={() => navegar('/personal/cuotas')} />
+      <CajonesCaja pedido={pedidoActual} setPedido={setPedido} importeSugerido={c?.importeCuotaCentimos} recargar={recargar} alCerrarCuenta={() => navegar('/personal/cuotas')} />
     </>
   );
 }
