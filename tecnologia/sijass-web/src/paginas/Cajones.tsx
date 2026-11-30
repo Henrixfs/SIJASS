@@ -2,9 +2,9 @@
  * Cajones de Tesorería y del padrón (maqueta v3): cuenta de un asociado, cobrar, generar cuotas,
  * revertir un pago y registrar un asociado. Todo va contra la API real.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorApi } from '../api/cliente';
-import type { AccesoEntregado, EstadoDeCuenta, PagoConReversa, ResumenAsociado, VistaPago } from '../api/tipos';
+import type { AccesoEntregado, EstadoDeCuenta, PaginaPadron, PagoConReversa, VistaPago } from '../api/tipos';
 import { mensajeDeError, useApp } from '../contexto';
 import { useCarga, useEnvio } from '../hooks';
 import { fechaPago, formatearSoles, parsearSoles } from '../lib/dinero';
@@ -156,43 +156,92 @@ export function CajonCuenta({ asociadoId, cerrar, alCambiar, cobrar, revertir }:
 
 // ───────────────────────── Cobrar ─────────────────────────
 
-export function CajonPago({ deudores, cuentas, inicial, cerrar, alRegistrar }: {
-  deudores: ResumenAsociado[];
-  cuentas: Record<string, EstadoDeCuenta>;
+/** Personas que se muestran para elegir; a las demás se llega con el buscador. */
+const PERSONAS_A_ELEGIR = 6;
+
+export function CajonPago({ inicial, cuenta: yaLeida, cerrar, alRegistrar }: {
   inicial: string | null;
+  /** Estado de cuenta que ya trae quien abre el cajón. */
+  cuenta?: EstadoDeCuenta;
   cerrar: () => void;
   alRegistrar: () => void;
 }) {
   const { api } = useApp();
   const avisar = useAvisar();
-  const [quien, setQuien] = useState(deudores.some((d) => d.id === inicial) ? inicial! : deudores[0]?.id ?? '');
-  const [extra, setExtra] = useState<Record<string, EstadoDeCuenta>>({});
-  const cuenta = cuentas[quien] ?? extra[quien];
-  const pendientes = useMemo(() => [...(cuenta?.cuotas ?? [])].filter((c) => c.pendienteCentimos > 0).sort((a, b) => a.periodo.localeCompare(b.periodo)), [cuenta]);
   const [cuotaId, setCuotaId] = useState<string | null>(null);
-  const cuota = pendientes.find((c) => c.id === cuotaId) ?? pendientes[0] ?? null;
   const [importe, setImporte] = useState<string | null>(null);
   const [comprobante, setComprobante] = useState('');
   const [errores, setErrores] = useState<{ importe?: string; comprobante?: string; general?: string }>({});
   const [hecho, setHecho] = useState<{ nombre: string; importe: number; periodo: string; comprobante: string; asociadoId: string; quedan: number | null } | null>(null);
   const [clave, setClave] = useState(nuevoUuid);
   const { enviando, ejecutar } = useEnvio();
-  const persona = deudores.find((d) => d.id === quien);
+
+  // ── Quién paga: se busca en todo el padrón y se muestran unas pocas personas ──
+  const [texto, setTexto] = useState('');
+  const [termino, setTermino] = useState('');
+  const escrito = texto.trim();
+  useEffect(() => {
+    if (escrito === termino) return;
+    const temporizador = setTimeout(() => setTermino(escrito), 250);
+    return () => clearTimeout(temporizador);
+  }, [escrito, termino]);
+  const buscar = useCallback(async () => {
+    const consulta = new URLSearchParams({ filtro: 'deuda', texto: termino, pagina: '1', limite: String(PERSONAS_A_ELEGIR) });
+    return { termino, pagina: await api.solicitar<PaginaPadron>('GET', `/v1/asociados?${consulta}`) };
+  }, [api, termino]);
+  const busqueda = useCarga(buscar);
+  const encontrados = busqueda.datos?.pagina.asociados ?? [];
+  /** Lo mostrado responde a lo que está escrito. */
+  const alDia = busqueda.datos?.termino === escrito;
+
+  const [elegido, setElegido] = useState(inicial);
+  const ultimoElegido = useRef(inicial);
+  const elegir = useCallback((id: string) => {
+    if (ultimoElegido.current === id) return;
+    ultimoElegido.current = id;
+    setElegido(id); setCuotaId(null); setImporte(null); setClave(nuevoUuid()); setErrores({});
+  }, []);
+  useEffect(() => {
+    const datos = busqueda.datos;
+    if (!datos) return;
+    const [primero, ...resto] = datos.pagina.asociados;
+    // Sin búsqueda se propone la primera persona; una búsqueda con un solo resultado la elige.
+    if (primero && (datos.termino === '' ? ultimoElegido.current === null : resto.length === 0)) elegir(primero.id);
+  }, [busqueda.datos, elegir]);
+  // Mientras se busca, solo vale la persona elegida si está entre los resultados: nunca se cobra a ciegas.
+  const quien = escrito === '' || (alDia && encontrados.some((a) => a.id === elegido)) ? elegido : null;
+
+  // ── Sus cuotas ──
+  const [leida, setLeida] = useState<{ id: string; cuenta?: EstadoDeCuenta; error?: string } | null>(yaLeida ? { id: yaLeida.asociado.id, cuenta: yaLeida } : null);
+  const [intento, setIntento] = useState(0);
+  useEffect(() => {
+    if (!quien) return;
+    let activo = true;
+    api.solicitar<EstadoDeCuenta>('GET', `/v1/asociados/${quien}/estado-de-cuenta`).then(
+      (cuenta) => { if (activo) setLeida({ id: quien, cuenta }); },
+      (e: unknown) => { if (activo) setLeida((antes) => (antes?.id === quien && antes.cuenta ? antes : { id: quien, error: mensajeDeError(e) })); },
+    );
+    return () => { activo = false; };
+  }, [api, quien, intento]);
+  const cuenta = quien && leida?.id === quien ? leida.cuenta : undefined;
+  const falloCuenta = quien && leida?.id === quien ? leida.error : undefined;
+  const pendientes = useMemo(() => [...(cuenta?.cuotas ?? [])].filter((c) => c.pendienteCentimos > 0).sort((a, b) => a.periodo.localeCompare(b.periodo)), [cuenta]);
+  // Una cuota ya elegida que deja de estar pendiente no se cambia sola por otra.
+  const cuota = (cuotaId ? pendientes.find((c) => c.id === cuotaId) : pendientes[0]) ?? null;
   const importeVisible = importe ?? (cuota ? (cuota.pendienteCentimos / 100).toFixed(2) : '');
 
-  // Si la cuenta no vino con el padrón, se pide aquí.
-  const pedir = useCallback(async () => {
-    if (!quien || cuentas[quien] || extra[quien]) return null;
-    const c = await api.solicitar<EstadoDeCuenta>('GET', `/v1/asociados/${quien}/estado-de-cuenta`);
-    setExtra((x) => ({ ...x, [quien]: c }));
-    return c;
-  }, [api, quien, cuentas, extra]);
-  useCarga(pedir);
+  // La persona elegida se muestra aunque no esté entre las primeras.
+  const opciones = encontrados.map((a) => ({ id: a.id, nombre: a.nombre }));
+  if (escrito === '' && cuenta && !opciones.some((o) => o.id === cuenta.asociado.id)) opciones.unshift({ id: cuenta.asociado.id, nombre: cuenta.asociado.nombre });
+  const visibles = opciones.slice(0, PERSONAS_A_ELEGIR);
+  const coincidencias = busqueda.datos?.pagina.coincidencias ?? 0;
+  const nadieDebe = alDia && escrito === '' && coincidencias === 0 && !elegido;
 
   const cambio = () => { setClave(nuevoUuid()); setErrores({}); };
 
   async function registrar() {
-    if (!cuota || !persona) return;
+    if (!cuota || !cuenta) return;
+    const persona = cuenta.asociado;
     const centimos = parsearSoles(importeVisible);
     if (centimos === null) return setErrores({ importe: 'Escribe un importe mayor que 0, por ejemplo 15.00.' });
     if (centimos > cuota.pendienteCentimos) return setErrores({ importe: `No puede superar lo pendiente: ${formatearSoles(cuota.pendienteCentimos)}.` });
@@ -207,6 +256,8 @@ export function CajonPago({ deudores, cuentas, inicial, cerrar, alRegistrar }: {
         alRegistrar();
       } catch (err) {
         setErrores({ general: mensajeDeError(err) });
+        // Si el servidor rechaza el pago, la cuenta pudo cambiar: se vuelve a leer.
+        if (err instanceof ErrorApi && (err.estado === 409 || err.estado === 422)) { setCuotaId(cuota.id); setIntento((n) => n + 1); }
       }
     });
   }
@@ -224,21 +275,40 @@ export function CajonPago({ deudores, cuentas, inicial, cerrar, alRegistrar }: {
   return (
     <Cajon sobre="Tesorería" titulo="Registrar pago" texto="Elige a la persona y la cuota." cerrar={() => { if (!enviando) cerrar(); }} onEnviar={() => void registrar()}
       pie={<><Bt clase="borde" disabled={enviando} onClick={cerrar}>Cancelar</Bt><Bt type="submit" clase="teal" disabled={enviando || !cuota}>{enviando ? 'Registrando…' : 'Registrar pago'}</Bt></>}>
-      {deudores.length === 0 ? <p className="nota">Nadie tiene saldo pendiente.</p> : (
+      {nadieDebe ? <p className="nota">Nadie tiene saldo pendiente.</p> : (
         <>
-          <Elegibles id="p-quien" etiqueta="¿Quién paga?" clase="quienes" valor={quien} deshabilitado={enviando}
-            elegir={(v) => { setQuien(v); setCuotaId(null); setImporte(null); cambio(); }}
-            opciones={deudores.map((d) => ({ valor: d.id, nombre: d.nombre, contenido: <><Av id={d.id} tam="m" /><span>{d.nombre.split(' ')[0]}</span></> }))} />
-          {!cuenta ? <Cargando texto="Leyendo sus cuotas…" /> : pendientes.length === 0 ? <p className="nota">Esta persona no tiene cuotas pendientes.</p> : (
-            <Elegibles id="p-cuota" etiqueta="Cuota" clase="segmentos tres" valor={cuota?.id ?? null} deshabilitado={enviando}
-              elegir={(v) => { setCuotaId(v); setImporte(null); cambio(); }}
-              opciones={pendientes.map((c) => ({ valor: c.id, nombre: `${mesDe(c.periodo)} ${c.periodo.slice(0, 4)}, pendiente ${formatearSoles(c.pendienteCentimos)}`, contenido: <>{mesDe(c.periodo)}<small>{formatearSoles(c.pendienteCentimos)}</small></> }))} />
+          <label className="buscar"><Ic n="lupa" /><input type="search" placeholder="Buscar por nombre o DNI" aria-label="Buscar a quien paga por nombre o DNI" maxLength={120} value={texto} disabled={enviando}
+            onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} /></label>
+          {busqueda.error && !alDia
+            ? <><ErrorCajon texto={busqueda.error} /><Bt clase="borde" onClick={() => void busqueda.recargar()}>Reintentar la búsqueda</Bt></>
+            : !busqueda.datos && <Cargando texto="Buscando personas con saldo…" />}
+          {visibles.length > 0 && (
+            <Elegibles id="p-quien" etiqueta="¿Quién paga?" clase="quienes" valor={quien} deshabilitado={enviando}
+              elegir={elegir}
+              opciones={visibles.map((d) => ({ valor: d.id, nombre: d.nombre, contenido: <><Av id={d.id} tam="m" /><span>{d.nombre.split(' ')[0]}</span></> }))} />
           )}
-          <Campo id="p-importe" etiqueta="Importe (S/)" inputMode="decimal" value={importeVisible} disabled={enviando} error={errores.importe}
-            onChange={(e) => { setImporte(e.target.value); cambio(); }} />
-          <Campo id="p-comp" etiqueta="Número de comprobante" maxLength={60} value={comprobante} disabled={enviando} error={errores.comprobante} placeholder="Ejemplo: R-2026-006"
-            onChange={(e) => { setComprobante(e.target.value); cambio(); }} />
-          <ErrorCajon texto={errores.general ?? null} />
+          <p className="nota nota-busqueda" role="status">
+            {!alDia ? (busqueda.datos ? 'Buscando…' : '')
+              : escrito !== '' && coincidencias === 0 ? 'Nadie con saldo coincide con la búsqueda.'
+                : coincidencias > PERSONAS_A_ELEGIR ? `Se muestran ${PERSONAS_A_ELEGIR} de ${coincidencias} personas con saldo. Escribe el nombre o DNI para encontrar a otra.` : ''}
+          </p>
+          {!quien ? (escrito !== '' && alDia && encontrados.length > 0 && <p className="nota">Elige a la persona de la lista.</p>) : (
+            <>
+              {cuenta && <p className="cobrando" data-testid="cobrando-a">Cobrando a <b>{cuenta.asociado.nombre}</b> · DNI {cuenta.asociado.documento}</p>}
+              {falloCuenta ? <><ErrorCajon texto={falloCuenta} /><Bt clase="borde" onClick={() => { setLeida(null); setIntento((n) => n + 1); }}>Reintentar</Bt></>
+                : !cuenta ? <Cargando texto="Leyendo sus cuotas…" /> : pendientes.length === 0 ? <p className="nota">Esta persona no tiene cuotas pendientes.</p> : (
+                  <Elegibles id="p-cuota" etiqueta="Cuota" clase="segmentos tres" valor={cuota?.id ?? null} deshabilitado={enviando}
+                    elegir={(v) => { setCuotaId(v); setImporte(null); cambio(); }}
+                    opciones={pendientes.map((c) => ({ valor: c.id, nombre: `${mesDe(c.periodo)} ${c.periodo.slice(0, 4)}, pendiente ${formatearSoles(c.pendienteCentimos)}`, contenido: <>{mesDe(c.periodo)}<small>{formatearSoles(c.pendienteCentimos)}</small></> }))} />
+                )}
+              {/* Con la persona ya elegida, el cursor empieza en el importe y no en el buscador. */}
+              <Campo id="p-importe" etiqueta="Importe (S/)" inputMode="decimal" data-foco={inicial ? true : undefined} value={importeVisible} disabled={enviando} error={errores.importe}
+                onChange={(e) => { setImporte(e.target.value); cambio(); }} />
+              <Campo id="p-comp" etiqueta="Número de comprobante" maxLength={60} value={comprobante} disabled={enviando} error={errores.comprobante} placeholder="Ejemplo: R-2026-006"
+                onChange={(e) => { setComprobante(e.target.value); cambio(); }} />
+              <ErrorCajon texto={errores.general ?? null} />
+            </>
+          )}
         </>
       )}
     </Cajon>
@@ -382,10 +452,11 @@ export type Pedido =
   | { tipo: 'nuevo' };
 
 /** Muestra el cajón pedido y encadena los pasos (de la cuenta a cobrar o a revertir). */
-export function CajonesCaja({ pedido, setPedido, caja, recargar, alCerrarCuenta }: {
+export function CajonesCaja({ pedido, setPedido, importeSugerido, recargar, alCerrarCuenta }: {
   pedido: Pedido | null;
   setPedido: (p: Pedido | null) => void;
-  caja: { asociados: ResumenAsociado[]; cuentas: Record<string, EstadoDeCuenta>; totales: { conSaldo: ResumenAsociado[]; importeCuota: number | null } } | null;
+  /** Importe de la cuota vigente, para proponerlo al generar. */
+  importeSugerido?: number | null;
   recargar: () => void;
   /** La cuenta abierta desde la dirección se cierra volviendo a la lista. */
   alCerrarCuenta?: () => void;
@@ -399,15 +470,10 @@ export function CajonesCaja({ pedido, setPedido, caja, recargar, alCerrarCuenta 
       return <CajonCuenta key={pedido.id} asociadoId={pedido.id} cerrar={cerrar} alCambiar={recargar}
         cobrar={(c) => { salirDeCuenta(); setPedido({ tipo: 'pago', id: c.asociado.id, cuenta: c }); }}
         revertir={(pago, c) => { salirDeCuenta(); setPedido({ tipo: 'reversa', pago, asociado: c.asociado }); }} />;
-    case 'pago': {
-      const deudores = [...(caja?.totales.conSaldo ?? [])];
-      const c = pedido.cuenta;
-      if (c && !deudores.some((d) => d.id === c.asociado.id)) deudores.unshift({ ...c.asociado, saldoCentimos: c.saldoCentimos, acceso: c.acceso ?? 'sin-acceso' });
-      const cuentas = { ...(caja?.cuentas ?? {}), ...(c ? { [c.asociado.id]: c } : {}) };
-      return <CajonPago deudores={deudores} cuentas={cuentas} inicial={pedido.id} cerrar={cerrar} alRegistrar={recargar} />;
-    }
+    case 'pago':
+      return <CajonPago inicial={pedido.id} cuenta={pedido.cuenta} cerrar={cerrar} alRegistrar={recargar} />;
     case 'generar':
-      return <CajonGenerar importeSugerido={caja?.totales.importeCuota ?? null} cerrar={cerrar} alGenerar={recargar} />;
+      return <CajonGenerar importeSugerido={importeSugerido ?? null} cerrar={cerrar} alGenerar={recargar} />;
     case 'reversa':
       return <CajonReversa pago={pedido.pago} asociado={pedido.asociado} cerrar={cerrar} alRevertir={recargar} />;
     case 'nuevo':

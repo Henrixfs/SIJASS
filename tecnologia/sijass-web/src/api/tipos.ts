@@ -54,3 +54,45 @@ export interface SaldoPortal {
   saldoCentimos: number;
   periodoActual: string;
 }
+
+export type FiltroPadron = 'todos' | 'deuda' | 'dia' | 'activos' | 'baja';
+
+export interface FilaPadron extends ResumenAsociado {
+  cuotas: VistaCuota[];
+  pagoParcial: boolean;
+}
+
+/** `GET /v1/asociados` con parámetros: una página con los contadores de todo el padrón. */
+export interface PaginaPadron {
+  asociados: FilaPadron[];
+  contadores: Record<FiltroPadron, number>;
+  pendienteCentimos: number;
+  coincidencias: number;
+  pagina: number;
+  limite: number;
+}
+
+export type PagoDeCaja = VistaPago & { asociadoId: string; nombre: string };
+
+export interface PaginaPagos {
+  pagos: PagoDeCaja[];
+  pagina: number;
+  limite: number;
+  total: number;
+  vigentes: number;
+}
+
+/** `GET /v1/caja/resumen`: la API entrega las cifras ya sumadas. */
+export interface ResumenCaja {
+  periodoActual: string;
+  emitidoCentimos: number;
+  cobradoCentimos: number;
+  pendienteCentimos: number;
+  porMes: Array<{ periodo: string; emitidoCentimos: number; cobradoCentimos: number }>;
+  importeCuotaCentimos: number | null;
+  activos: number;
+  conSaldo: number;
+  mayoresSaldos: Array<{ id: string; nombre: string; saldoCentimos: number; cuotasPendientes: number; cuotas: VistaCuota[] }>;
+  pagosVigentes: number;
+  ultimosPagos: PagoDeCaja[];
+}

@@ -11,7 +11,7 @@ async function preparar(page: Page, rol: Rol) {
   let motivo = '';
   const llamadas: string[] = [];
   await page.route('**/v1/**', async (route) => {
-    const { pathname } = new URL(route.request().url());
+    const { pathname, searchParams } = new URL(route.request().url());
     const metodo = route.request().method();
     llamadas.push(`${metodo} ${pathname}`);
     const saldoCentimos = reversas ? 1500 : 1000;
@@ -23,9 +23,21 @@ async function preparar(page: Page, rol: Rol) {
       'POST /v1/auth/login': { ...sesion, tokenAcceso: 'prueba-navegador', tokenRefresco: 'prueba-refresco' },
       'POST /v1/auth/refresh': { ...sesion, tokenAcceso: 'prueba-navegador-renovada', tokenRefresco: 'prueba-refresco-renovado' },
       'GET /v1/yo': quien,
-      'GET /v1/asociados': { asociados: [{ ...asociado, saldoCentimos }] },
+      'GET /v1/asociados': searchParams.has('pagina')
+        ? {
+          asociados: [{ ...asociado, saldoCentimos, cuotas, pagoParcial: !reversas }],
+          pagina: 1, limite: 30, coincidencias: 1, pendienteCentimos: saldoCentimos,
+          contadores: { todos: 1, activos: 1, deuda: 1, dia: 0, baja: 0 },
+        }
+        : { asociados: [{ ...asociado, saldoCentimos }] },
       [`GET /v1/asociados/${asociado.id}/estado-de-cuenta`]: { asociado, saldoCentimos, periodoActual: cuota.periodo, pagos, cuotas },
       [`GET /v1/pagos/${pago.id}`]: { ...pagos[0], reversa: reversas ? { motivo, creadaEn: '2026-11-21T15:00:00Z' } : null },
+      'GET /v1/pagos': { pagos: [{ ...pagos[0], asociadoId: asociado.id, nombre: asociado.nombre }], pagina: 1, limite: 30, total: 1, vigentes: reversas ? 0 : 1 },
+      'GET /v1/caja/resumen': {
+        periodoActual: cuota.periodo, emitidoCentimos: 1500, cobradoCentimos: 1500 - saldoCentimos, pendienteCentimos: saldoCentimos,
+        porMes: [{ periodo: cuota.periodo, emitidoCentimos: 1500, cobradoCentimos: 1500 - saldoCentimos }], importeCuotaCentimos: 1500, activos: 1, conSaldo: 1,
+        mayoresSaldos: [{ id: asociado.id, nombre: asociado.nombre, saldoCentimos, cuotasPendientes: 1, cuotas }], pagosVigentes: reversas ? 0 : 1, ultimosPagos: [],
+      },
       'GET /v1/portal/saldo': { asociado, saldoCentimos, periodoActual: cuota.periodo },
       'GET /v1/portal/cuotas': { cuotas },
       'GET /v1/portal/pagos': { pagos },
@@ -81,6 +93,18 @@ for (const width of [320, 360, 390, 768, 1024, 1440]) {
     await expect(botonCuenta).toBeVisible();
     expect((await botonCuenta.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await sinDesborde(page);
+    // Cobrar: buscador, persona elegida y botón dentro del ancho de la pantalla.
+    await page.getByTestId(`fila-${asociado.documento}`).getByRole('button', { name: 'Cobrar' }).click();
+    const cobro = page.getByRole('dialog', { name: 'Registrar pago' });
+    await expect(cobro.getByTestId('cobrando-a')).toContainText(asociado.documento);
+    await expect(cobro.getByRole('searchbox')).toBeVisible();
+    await expect(cobro.getByRole('button', { name: 'Registrar pago' })).toBeEnabled();
+    const marco = await cobro.boundingBox();
+    expect(marco && marco.x >= 0 && marco.x + marco.width <= width).toBe(true);
+    expect(await cobro.locator('.contenido').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    if (width === 360 || width === 1440) await page.screenshot({ path: info.outputPath(`cobro-${width}.png`) });
+    await page.keyboard.press('Escape');
+    await expect(cobro).toHaveCount(0);
     await botonCuenta.click();
     const cuenta = page.getByRole('dialog', { name: asociado.nombre });
     const fila = cuenta.getByTestId(`pago-${pago.comprobante}`);

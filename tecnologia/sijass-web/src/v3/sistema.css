@@ -515,3 +515,9 @@
 .v3 .pie-act { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; flex: none; font-size: 14px; color: var(--suave); }
 .v3 .chips-f { flex-wrap: wrap; }
 .v3 .pagos-c .fam > div:first-child { flex: 1 1 9rem; }
+
+/* Cobrar: buscador de quien paga y confirmación de la persona elegida. */
+.v3 .cajon .buscar { width: 100%; margin-bottom: 14px; }
+.v3 .nota-busqueda { margin: -8px 0 14px; }
+.v3 .nota-busqueda:empty { margin: 0; }
+.v3 .cobrando { margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; background: #E3F4F1; color: #0C4F5A; font-size: 14px; }

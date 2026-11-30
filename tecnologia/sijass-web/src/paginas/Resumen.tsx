@@ -10,7 +10,7 @@ import { CATEGORIAS } from '../lib/incidencias';
 import {
   Av, Banda, Bt, Cargando, Columnas, Estanque, FalloCarga, fotoReservorio, Gotas, Heroe, Ic, IconoCat, useAvisar,
 } from '../v3/base';
-import { cuando, diaLargo, esHoy, mesDe, primerNombre, saludo, useCaja, useIncidencias, useServicio, valorCloro, type Caja, type Servicio } from '../v3/datos';
+import { columnasDe, cuando, diaLargo, esHoy, mesDe, porcentajeCobrado, primerNombre, saludo, useIncidencias, useResumenCaja, useServicio, valorCloro, type Servicio } from '../v3/datos';
 import { CajonLectura, TarjetaRes } from './Agua';
 import { CajonesCaja, type Pedido } from './Cajones';
 import { ChipEstado, CLAVE_REPORTE, FilaInc } from './Reportes';
@@ -37,7 +37,7 @@ function useEncabezado() {
   return { dia: diaLargo(), jass: sesion?.jass?.nombre ?? 'Tu JASS', hola: `${saludo()}, ${primerNombre(sesion?.nombre ?? '') || 'equipo'}.` };
 }
 
-function CifrasCaja({ caja, recargar, error }: { caja: Caja | null; recargar: () => void; error: string | null }) {
+function CifrasCaja({ caja, recargar, error }: { caja: object | null; recargar: () => void; error: string | null }) {
   if (error && !caja) return <FalloCarga texto={error} recargar={recargar} />;
   if (!caja) return <Cargando texto="Sumando la caja…" />;
   return null;
@@ -91,33 +91,29 @@ function ActividadReciente({ servicio }: { servicio: Servicio }) {
 function ResumenConsejo() {
   const e = useEncabezado();
   const ir = useIr();
-  const caja = useCaja();
+  const caja = useResumenCaja();
   const servicio = useServicio();
   const inc = useIncidencias();
   const c = caja.datos;
-  const t = c?.totales;
-  const activos = c?.asociados.filter((a) => a.estado === 'activo').length ?? 0;
   const abiertas = (inc.datos ?? []).filter((i) => i.estado !== 'cerrada');
-  const familias = [...(t?.conSaldo ?? [])].sort((a, b) => b.saldoCentimos - a.saldoCentimos).slice(0, 2);
   const reservorios = servicio.datos?.reservorios ?? [];
 
   return (
     <>
       <Heroe foto={FOTOS.laguna69} sobre={`${e.dia} · ${e.jass}`} titulo={e.hola} texto="Así va el agua de tu comunidad hoy."
         acciones={<><Bt clase="agua" ic="megafono" onClick={() => ir.a('reportes')}>Ver reportes</Bt><Bt clase="claro" ic="wallet" onClick={() => ir.a('cuotas')}>Cuotas y pagos</Bt></>}
-        vidrio={<><small>Saldo por cobrar</small><div className="n" data-testid="indicador-por-cobrar">{t ? formatearSoles(t.pendiente) : '…'}</div><small data-testid="indicador-con-saldo">{t ? `${t.conSaldo.length} de ${activos} asociados con saldo` : 'Leyendo el padrón…'}</small></>} />
+        vidrio={<><small>Saldo por cobrar</small><div className="n" data-testid="indicador-por-cobrar">{c ? formatearSoles(c.pendienteCentimos) : '…'}</div><small data-testid="indicador-con-saldo">{c ? `${c.conSaldo} de ${c.activos} asociados con saldo` : 'Leyendo el padrón…'}</small></>} />
       <CifrasCaja caja={c} error={caja.error} recargar={() => void caja.recargar()} />
-      {c && t && (
+      {c && (
         <div className="fila-2">
-          <Estanque pct={t.pct} cobrado={t.cobrado} emitido={t.emitido} />
-          <Columnas porMes={t.porMes} importeCuota={t.importeCuota} />
+          <Estanque pct={porcentajeCobrado(c)} cobrado={c.cobradoCentimos} emitido={c.emitidoCentimos} />
+          <Columnas porMes={columnasDe(c)} importeCuota={c.importeCuotaCentimos} />
           <section className="tarj">
-            <h3>Familias con saldo <small>{t.conSaldo.length}</small></h3>
-            {familias.length === 0 && <p className="nota" style={{ padding: '12px 0' }}>Todas las familias están al día.</p>}
-            {familias.map((a) => {
-              const n = c.cuentas[a.id]?.cuotas.filter((x) => x.pendienteCentimos > 0).length;
-              return <div className="fam" key={a.id}><Av id={a.id} tam="m" /><div><b>{a.nombre}</b><small>{n !== undefined ? `${n} ${n === 1 ? 'cuota' : 'cuotas'} con saldo` : 'Con saldo'}</small></div><span className="m">{formatearSoles(a.saldoCentimos)}</span></div>;
-            })}
+            <h3>Familias con saldo <small>{c.conSaldo}</small></h3>
+            {c.mayoresSaldos.length === 0 && <p className="nota" style={{ padding: '12px 0' }}>Todas las familias están al día.</p>}
+            {c.mayoresSaldos.map((a) => (
+              <div className="fam" key={a.id}><Av id={a.id} tam="m" /><div><b>{a.nombre}</b><small>{a.cuotasPendientes} {a.cuotasPendientes === 1 ? 'cuota' : 'cuotas'} con saldo</small></div><span className="m">{formatearSoles(a.saldoCentimos)}</span></div>
+            ))}
             <Bt clase="teal ancho" onClick={() => ir.a('asociados')}>Ver asociados</Bt>
           </section>
         </div>
@@ -150,48 +146,44 @@ function ResumenConsejo() {
 function ResumenTesoreria() {
   const e = useEncabezado();
   const ir = useIr();
-  const caja = useCaja();
+  const caja = useResumenCaja();
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const c = caja.datos;
-  const t = c?.totales;
-  const ultimos = (t?.pagos ?? []).filter((p) => p.estado === 'vigente').slice(0, 3);
-  const deudores = [...(t?.conSaldo ?? [])].sort((a, b) => b.saldoCentimos - a.saldoCentimos).slice(0, 2);
-  const activos = c?.asociados.filter((a) => a.estado === 'activo').length ?? 0;
 
   return (
     <>
       <Heroe foto={FOTOS.orilla} sobre={`${e.dia} · Tesorería`} titulo={e.hola} texto="Así va la caja de la JASS."
         acciones={<><Bt clase="agua" ic="wallet" onClick={() => setPedido({ tipo: 'pago', id: null })}>Registrar pago</Bt><Bt clase="claro" ic="mas" onClick={() => setPedido({ tipo: 'generar' })}>Generar cuotas</Bt></>}
-        vidrio={<><small>Cobrado</small><div className="n" data-testid="indicador-cobrado">{t ? formatearSoles(t.cobrado) : '…'}</div><small data-testid="indicador-por-cobrar">{t ? `Falta cobrar ${formatearSoles(t.pendiente)}` : 'Leyendo la caja…'}</small></>} />
+        vidrio={<><small>Cobrado</small><div className="n" data-testid="indicador-cobrado">{c ? formatearSoles(c.cobradoCentimos) : '…'}</div><small data-testid="indicador-por-cobrar">{c ? `Falta cobrar ${formatearSoles(c.pendienteCentimos)}` : 'Leyendo la caja…'}</small></>} />
       <CifrasCaja caja={c} error={caja.error} recargar={() => void caja.recargar()} />
-      {c && t && (
+      {c && (
         <>
           <div className="fila-2">
-            <Estanque pct={t.pct} cobrado={t.cobrado} emitido={t.emitido} />
-            <Columnas porMes={t.porMes} importeCuota={t.importeCuota} />
+            <Estanque pct={porcentajeCobrado(c)} cobrado={c.cobradoCentimos} emitido={c.emitidoCentimos} />
+            <Columnas porMes={columnasDe(c)} importeCuota={c.importeCuotaCentimos} />
             <section className="tarj">
-              <h3>Últimos pagos <small>{ultimos.length}</small></h3>
-              {ultimos.length === 0 && <p className="nota" style={{ padding: '12px 0' }}>Todavía no hay pagos.</p>}
-              {ultimos.map((p) => <div className="fam corta" key={p.id}><Av id={p.asociadoId} tam="s" /><div><b>{p.nombre}</b><small>{mesDe(p.periodo)} · {cuando(p.pagadoEn, true)}</small></div><span className="m">{formatearSoles(p.importeCentimos)}</span></div>)}
+              <h3>Últimos pagos <small>{c.ultimosPagos.length}</small></h3>
+              {c.ultimosPagos.length === 0 && <p className="nota" style={{ padding: '12px 0' }}>Todavía no hay pagos.</p>}
+              {c.ultimosPagos.map((p) => <div className="fam corta" key={p.id}><Av id={p.asociadoId} tam="s" /><div><b>{p.nombre}</b><small>{mesDe(p.periodo)} · {cuando(p.pagadoEn, true)}</small></div><span className="m">{formatearSoles(p.importeCentimos)}</span></div>)}
             </section>
           </div>
           <div className="fila-3 cobrar">
-            {deudores.map((a) => (
+            {c.mayoresSaldos.map((a) => (
               <article className="tarj deudor" key={a.id}>
                 <Av id={a.id} tam="xl" />
                 <div className="info"><b>{a.nombre}</b><span className="monto">{formatearSoles(a.saldoCentimos)}</span></div>
-                {c.cuentas[a.id] ? <Gotas cuotas={c.cuentas[a.id].cuotas} /> : <div className="gotas" />}
+                <Gotas cuotas={a.cuotas} />
                 <Bt clase="teal ancho" ic="wallet" onClick={() => setPedido({ tipo: 'pago', id: a.id })}>Cobrar</Bt>
               </article>
             ))}
-            <Banda foto={FOTOS.bofedales} sobre={t.conSaldo.length ? 'Por cobrar' : 'Todo al día'} titulo={formatearSoles(t.pendiente)} texto={`${activos - t.conSaldo.length} al día · ${t.conSaldo.length} con saldo`}>
+            <Banda foto={FOTOS.bofedales} sobre={c.conSaldo ? 'Por cobrar' : 'Todo al día'} titulo={formatearSoles(c.pendienteCentimos)} texto={`${c.activos - c.conSaldo} al día · ${c.conSaldo} con saldo`}>
               <Bt clase="agua" ic="users" onClick={() => ir.a('asociados')}>Ver asociados</Bt>
             </Banda>
           </div>
         </>
       )}
       <PieActualizar cargas={[caja]} />
-      <CajonesCaja pedido={pedido} setPedido={setPedido} caja={c} recargar={() => void caja.recargar()} />
+      <CajonesCaja pedido={pedido} setPedido={setPedido} importeSugerido={c?.importeCuotaCentimos} recargar={() => void caja.recargar()} />
     </>
   );
 }

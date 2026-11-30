@@ -702,7 +702,7 @@
               ],
               "variable": []
             },
-            "description": "Padrón de la JASS con el saldo de cada asociado (tesorero, consejo)"
+            "description": "Padrón de la JASS con el saldo de cada asociado (tesorero, consejo)\n\nSin parámetros devuelve el listado clásico. Con parámetros devuelve la página, cuotas recientes, contadores globales y total pendiente."
           },
           "event": [
             {
@@ -710,7 +710,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('el estado está declarado en el contrato (200, 401, 403)', () => pm.expect([200, 401, 403]).to.include(pm.response.code));",
+                  "pm.test('el estado está declarado en el contrato (200, 401, 403, 422)', () => pm.expect([200, 401, 403, 422]).to.include(pm.response.code));",
                   "pm.test('responde en menos de 2 s', () => pm.expect(pm.response.responseTime).to.be.below(2000));"
                 ]
               }
@@ -962,6 +962,37 @@
           ]
         },
         {
+          "name": "GET /v1/pagos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/pagos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "pagos"
+              ],
+              "variable": []
+            },
+            "description": "Pagos de la JASS por páginas, del más reciente al más antiguo (tesorero, consejo)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('el estado está declarado en el contrato (200, 401, 403, 422)', () => pm.expect([200, 401, 403, 422]).to.include(pm.response.code));",
+                  "pm.test('responde en menos de 2 s', () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "POST /v1/pagos",
           "request": {
             "method": "POST",
@@ -1093,6 +1124,38 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('el estado está declarado en el contrato (200, 401, 403, 409, 422)', () => pm.expect([200, 401, 403, 409, 422]).to.include(pm.response.code));",
+                  "pm.test('responde en menos de 2 s', () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /v1/caja/resumen",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/caja/resumen",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "caja",
+                "resumen"
+              ],
+              "variable": []
+            },
+            "description": "Cifras de la caja ya calculadas, mayores saldos y últimos pagos (tesorero, consejo)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('el estado está declarado en el contrato (200, 401, 403)', () => pm.expect([200, 401, 403]).to.include(pm.response.code));",
                   "pm.test('responde en menos de 2 s', () => pm.expect(pm.response.responseTime).to.be.below(2000));"
                 ]
               }

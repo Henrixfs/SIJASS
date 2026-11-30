@@ -66,6 +66,9 @@ describe('API — matriz de aislamiento (cada cuenta × cada ruta × cada recurs
 
   const RUTAS_LECTURA: Array<{ nombre: string; ruta: string; recurso?: 'A1' | 'A2' | 'B1' | 'pagoA1' | 'pagoB1' | 'inexistente'; tipo: 'personal-recurso' | 'personal-lista' | 'portal' | 'abierta' }> = [
     { nombre: 'listado de asociados', ruta: '/v1/asociados', tipo: 'personal-lista' },
+    { nombre: 'padrón por páginas', ruta: '/v1/asociados?filtro=todos&pagina=1', tipo: 'personal-lista' },
+    { nombre: 'lista de pagos', ruta: '/v1/pagos', tipo: 'personal-lista' },
+    { nombre: 'resumen de la caja', ruta: '/v1/caja/resumen', tipo: 'personal-lista' },
     ...(['A1', 'A2', 'B1', 'inexistente'] as const).map((r) => ({ nombre: `estado de cuenta de ${r}`, ruta: `/v1/asociados/${r === 'inexistente' ? INEXISTENTE : '{' + r + '}'}/estado-de-cuenta`, recurso: r, tipo: 'personal-recurso' as const })),
     { nombre: 'estado de cuenta con identificador mal formado', ruta: '/v1/asociados/no-uuid/estado-de-cuenta', recurso: 'inexistente', tipo: 'personal-recurso' },
     ...(['pagoA1', 'pagoB1', 'inexistente'] as const).map((r) => ({ nombre: `detalle de ${r}`, ruta: `/v1/pagos/${r === 'inexistente' ? INEXISTENTE : '{' + r + '}'}`, recurso: r, tipo: 'personal-recurso' as const })),

@@ -2,45 +2,18 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Importe } from '../Importe';
 import { formatearSoles } from '../lib/dinero';
-import type { EstadoDeCuenta, ResumenAsociado } from '../api/tipos';
-import { calcularTotales, cuando, mesDe, saludo, valorCloro } from '../v3/datos';
+import { columnasDe, cuando, mesDe, porcentajeCobrado, saludo, valorCloro } from '../v3/datos';
 import { Gotas } from '../v3/base';
 
-const asociado = (id: string, saldoCentimos: number, estado: 'activo' | 'baja' = 'activo'): ResumenAsociado =>
-  ({ id, nombre: id, documento: id, estado, saldoCentimos, acceso: 'activo' });
 const cuota = (id: string, periodo: string, pagado: number) =>
   ({ id, periodo, importeCentimos: 1500, pagadoCentimos: pagado, pendienteCentimos: 1500 - pagado, estado: pagado >= 1500 ? 'pagada' as const : pagado ? 'parcial' as const : 'pendiente' as const });
-const cuenta = (id: string, cuotas: ReturnType<typeof cuota>[], pagos: EstadoDeCuenta['pagos'] = []): EstadoDeCuenta => ({
-  asociado: { id, nombre: id, documento: id, estado: 'activo' }, saldoCentimos: cuotas.reduce((s, c) => s + c.pendienteCentimos, 0), periodoActual: '2026-11', cuotas, pagos,
-});
 
-describe('cifras de la caja (todas salen de los estados de cuenta)', () => {
-  it('emitido, cobrado, pendiente, porcentaje y cobranza por mes', () => {
-    const a = [asociado('rosa', 0), asociado('luis', 2250), asociado('ana', 4500)];
-    const pago = (id: string, periodo: string, importe: number, dia: string) => ({ id, cuotaId: id, periodo, importeCentimos: importe, pagadoEn: `2026-11-${dia}T19:44:00Z`, comprobante: id, estado: 'vigente' as const });
-    const cuentas = {
-      rosa: cuenta('rosa', [cuota('r9', '2026-09', 1500), cuota('r10', '2026-10', 1500), cuota('r11', '2026-11', 1500)], [pago('p1', '2026-09', 1500, '20'), pago('p2', '2026-11', 1500, '25')]),
-      luis: cuenta('luis', [cuota('l9', '2026-09', 1500), cuota('l10', '2026-10', 750), cuota('l11', '2026-11', 0)]),
-      ana: cuenta('ana', [cuota('a9', '2026-09', 0), cuota('a10', '2026-10', 0), cuota('a11', '2026-11', 0)]),
-    };
-    const t = calcularTotales(a, cuentas);
-    expect(t.emitido).toBe(13500);
-    expect(t.pendiente).toBe(6750);
-    expect(t.cobrado).toBe(6750);
-    expect(t.pct).toBe(50);
-    expect(t.porMes).toEqual([
-      { periodo: '2026-09', emitido: 4500, cobrado: 3000 },
-      { periodo: '2026-10', emitido: 4500, cobrado: 2250 },
-      { periodo: '2026-11', emitido: 4500, cobrado: 1500 },
-    ]);
-    expect(t.conSaldo.map((x) => x.id)).toEqual(['luis', 'ana']);
-    expect(t.pagos.map((p) => p.id)).toEqual(['p2', 'p1']);
-    expect(t.importeCuota).toBe(1500);
-  });
-
-  it('sin estados de cuenta el pendiente sale del padrón y no se inventa lo emitido', () => {
-    const t = calcularTotales([asociado('a', 1500), asociado('b', 4500), asociado('c', 0, 'baja')], {});
-    expect(t).toMatchObject({ emitido: 0, cobrado: 0, pendiente: 6000, pct: 0, porMes: [], importeCuota: null });
+describe('cifras de la caja (las suma la API)', () => {
+  it('porcentaje cobrado, sin dividir por cero, y los meses como los pide la gráfica', () => {
+    expect(porcentajeCobrado({ emitidoCentimos: 13500, cobradoCentimos: 6750 })).toBe(50);
+    expect(porcentajeCobrado({ emitidoCentimos: 0, cobradoCentimos: 0 })).toBe(0);
+    expect(columnasDe({ porMes: [{ periodo: '2026-09', emitidoCentimos: 4500, cobradoCentimos: 3000 }] }))
+      .toEqual([{ periodo: '2026-09', emitido: 4500, cobrado: 3000 }]);
   });
 });
 

@@ -71,7 +71,11 @@ export class AsociadosController {
   constructor(@Inject(CASOS) private readonly casos: Casos) {}
 
   @Get()
-  listar(@ActorActual() actor: ContextoAcceso) {
+  listar(@ActorActual() actor: ContextoAcceso, @Query() consulta: Record<string, unknown>) {
+    const { pagina, limite, texto, filtro } = consulta;
+    if ([pagina, limite, texto, filtro].some((valor) => valor !== undefined)) {
+      return this.casos.listarAsociados.pagina(actor, { pagina, limite, texto, filtro });
+    }
     return this.casos.listarAsociados.ejecutar(actor).then((asociados) => ({ asociados }));
   }
 
@@ -139,6 +143,12 @@ export class PagosController {
     return pago;
   }
 
+  /** Pagos de la JASS por páginas, del más reciente al más antiguo. */
+  @Get()
+  listar(@ActorActual() actor: ContextoAcceso, @Query() consulta: Record<string, unknown>) {
+    return this.casos.listarPagos.ejecutar(actor, { pagina: consulta.pagina, limite: consulta.limite });
+  }
+
   @Get(':id')
   consultar(@ActorActual() actor: ContextoAcceso, @Param('id') id: string) {
     return this.casos.consultarPago.ejecutar(actor, id);
@@ -148,6 +158,17 @@ export class PagosController {
   @HttpCode(200)
   reversar(@ActorActual() actor: ContextoAcceso, @Param('id') id: string, @Body() body: unknown) {
     return this.casos.reversarPago.ejecutar(actor, id, { motivo: cuerpo(body).motivo });
+  }
+}
+
+/** Cifras de la caja ya calculadas. */
+@Controller('v1/caja')
+export class CajaController {
+  constructor(@Inject(CASOS) private readonly casos: Casos) {}
+
+  @Get('resumen')
+  resumen(@ActorActual() actor: ContextoAcceso) {
+    return this.casos.resumenDeCaja.ejecutar(actor);
   }
 }
 
@@ -420,6 +441,7 @@ export const CONTROLADORES = [
   PlataformaController,
   CuotasController,
   PagosController,
+  CajaController,
   PortalController,
   ReservoriosController,
   MedicionesController,

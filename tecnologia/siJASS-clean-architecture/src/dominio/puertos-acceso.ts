@@ -109,6 +109,8 @@ export interface RepositorioMembresias {
   listarPersonal(jassId: string): Promise<MiembroEquipo[]>;
   /** Membresías de asociado de la JASS, activas e inactivas. */
   listarDeAsociados(jassId: string): Promise<Membresia[]>;
+  /** Las de un solo asociado de esa JASS, activas e inactivas. */
+  listarDeAsociado(jassId: string, asociadoId: string): Promise<Membresia[]>;
 }
 
 export interface RepositorioSesiones {

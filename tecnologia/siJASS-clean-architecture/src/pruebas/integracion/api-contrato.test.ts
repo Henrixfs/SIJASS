@@ -69,6 +69,11 @@ describe('contrato OpenAPI — estados observados vs declarados', () => {
     await verificar('post', '/v1/pagos', '/v1/pagos', { token: T.tesoreroA, cuerpo: cuerpoPago, esperado: 422 });
     await verificar('get', '/v1/pagos/{id}', `/v1/pagos/${pago.cuerpo.id}`, { token: T.tesoreroA, esperado: 200 });
     await verificar('get', '/v1/pagos/{id}', `/v1/pagos/${pago.cuerpo.id}`, { token: T.tesoreroB, esperado: 403 });
+    await verificar('get', '/v1/pagos', '/v1/pagos?pagina=1&limite=10', { token: T.tesoreroA, esperado: 200 });
+    await verificar('get', '/v1/pagos', '/v1/pagos?limite=51', { token: T.tesoreroA, esperado: 422 });
+    await verificar('get', '/v1/pagos', '/v1/pagos', { token: T.operadorA, esperado: 403 });
+    await verificar('get', '/v1/caja/resumen', '/v1/caja/resumen', { token: T.consejoA, esperado: 200 });
+    await verificar('get', '/v1/caja/resumen', '/v1/caja/resumen', { token: T.asociadoA1, esperado: 403 });
     await verificar('post', '/v1/pagos/{id}/reversa', `/v1/pagos/${pago.cuerpo.id}/reversa`, { token: T.tesoreroA, cuerpo: { motivo: ' ' }, esperado: 422 });
     await verificar('post', '/v1/pagos/{id}/reversa', `/v1/pagos/${pago.cuerpo.id}/reversa`, { token: T.tesoreroA, cuerpo: { motivo: 'prueba' }, esperado: 200 });
     await verificar('post', '/v1/pagos/{id}/reversa', `/v1/pagos/${pago.cuerpo.id}/reversa`, { token: T.tesoreroA, cuerpo: { motivo: 'otra' }, esperado: 409 });

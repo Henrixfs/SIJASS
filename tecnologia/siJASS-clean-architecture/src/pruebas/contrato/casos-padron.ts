@@ -65,6 +65,81 @@ describe('padrón, cuotas y pagos', () => {
       assert.ok(b.every((x) => x.id !== esc.asociadoA1.id));
     });
 
+    test('el padrón pagina, busca en toda la JASS y conserva los totales', async () => {
+      const actor = esc.tesoreroA.actor;
+      const listado = e.casos.listarAsociados;
+      const consulta = { pagina: '1', limite: '1', texto: '', filtro: 'todos' };
+      const primera = await listado.pagina(actor, consulta);
+      const segunda = await listado.pagina(actor, { ...consulta, pagina: '2' });
+      assert.equal(primera.asociados.length, 1);
+      assert.equal(segunda.asociados.length, 1);
+      assert.notEqual(primera.asociados[0].id, segunda.asociados[0].id);
+      const buscada = await listado.pagina(actor, { ...consulta, texto: segunda.asociados[0].documento });
+      assert.deepEqual(buscada.asociados, segunda.asociados);
+      assert.deepEqual(buscada.contadores, primera.contadores);
+      assert.equal(buscada.pendienteCentimos, 3000);
+      const conSaldo = await listado.pagina(actor, { ...consulta, filtro: 'deuda' });
+      assert.equal(conSaldo.coincidencias, 2);
+      assert.equal(conSaldo.asociados[0].cuotas[0].pendienteCentimos, 1500);
+      await assert.rejects(listado.pagina(actor, { ...consulta, limite: '51' }), codigo('consulta-padron-invalida'));
+    });
+
+    test('el resumen de la caja y la lista de pagos coinciden con los estados de cuenta', async () => {
+      // Escenario propio: las cifras no dependen de lo que hagan las demás pruebas.
+      const propio = crearEntorno(base);
+      const s = await sembrarEscenario(propio);
+      const actor = s.tesoreroA.actor;
+      const vacio = await propio.casos.resumenDeCaja.ejecutar(actor);
+      assert.deepEqual(
+        [vacio.emitidoCentimos, vacio.pendienteCentimos, vacio.porMes, vacio.importeCuotaCentimos, vacio.conSaldo, vacio.ultimosPagos],
+        [0, 0, [], null, 0, []],
+      );
+      for (const [periodo, importeCentimos] of [['2026-07', 1000], ['2026-08', 1000], ['2026-09', 1000], ['2026-10', 1000], ['2026-11', 1500]] as const) {
+        await propio.casos.generarCuotas.ejecutar(actor, { periodo, importeCentimos });
+      }
+      const cuenta = await propio.casos.estadoDeCuenta.ejecutar(actor, s.asociadoA1.id);
+      const cuota = (periodo: string) => cuenta.cuotas.find((c) => c.periodo === periodo)!.id;
+      const pagar = (periodo: string, importeCentimos: number, comprobante: string) =>
+        propio.casos.registrarPago.ejecutar(actor, { cuotaId: cuota(periodo), importeCentimos, comprobante }, nuevaClave());
+      await pagar('2026-07', 1000, 'C-1');
+      propio.reloj.avanzar(60_000);
+      await pagar('2026-08', 400, 'C-2');
+      propio.reloj.avanzar(60_000);
+      const tercero = await pagar('2026-09', 1000, 'C-3');
+      await propio.casos.reversarPago.ejecutar(actor, tercero.pago.id, { motivo: 'duplicado' });
+
+      const r = await propio.casos.resumenDeCaja.ejecutar(actor);
+      // Dos asociados activos, 55,00 cada uno; solo cuentan los pagos vigentes (14,00).
+      assert.deepEqual([r.emitidoCentimos, r.cobradoCentimos, r.pendienteCentimos], [11000, 1400, 9600]);
+      assert.deepEqual(r.porMes.map((m) => m.periodo), ['2026-08', '2026-09', '2026-10', '2026-11']);
+      assert.deepEqual(r.porMes[0], { periodo: '2026-08', emitidoCentimos: 2000, cobradoCentimos: 400 });
+      assert.equal(r.importeCuotaCentimos, 1500);
+      assert.deepEqual([r.activos, r.conSaldo, r.pagosVigentes], [2, 2, 2]);
+      assert.deepEqual(r.mayoresSaldos.map((x) => x.saldoCentimos), [5500, 4100]);
+      assert.equal(r.mayoresSaldos[1].id, s.asociadoA1.id);
+      assert.equal(r.mayoresSaldos[1].cuotasPendientes, 4);
+      assert.deepEqual(r.mayoresSaldos[1].cuotas.map((c) => c.periodo), ['2026-08', '2026-09', '2026-10', '2026-11']);
+      assert.deepEqual(r.ultimosPagos.map((p) => p.comprobante), ['C-2', 'C-1']);
+      assert.deepEqual([r.ultimosPagos[0].asociadoId, r.ultimosPagos[0].periodo], [s.asociadoA1.id, '2026-08']);
+      assert.ok(r.ultimosPagos[0].nombre.length > 0);
+
+      const uno = await propio.casos.listarPagos.ejecutar(actor, { pagina: '1', limite: '2' });
+      assert.deepEqual([uno.total, uno.vigentes, uno.pagina, uno.limite], [3, 2, 1, 2]);
+      assert.deepEqual(uno.pagos.map((p) => [p.comprobante, p.estado]), [['C-3', 'revertido'], ['C-2', 'vigente']]);
+      const lejos = await propio.casos.listarPagos.ejecutar(actor, { pagina: '9', limite: '2' });
+      assert.deepEqual([lejos.pagina, lejos.pagos.map((p) => p.comprobante)], [2, ['C-1']]);
+      assert.equal((await propio.casos.listarPagos.ejecutar(actor, { pagina: undefined, limite: undefined })).limite, 30);
+      for (const mala of [{ pagina: '0', limite: '2' }, { pagina: '1', limite: '51' }, { pagina: 'x', limite: undefined }]) {
+        await assert.rejects(propio.casos.listarPagos.ejecutar(actor, mala), codigo('consulta-pagos-invalida'));
+      }
+      // La otra JASS no ve nada de esta.
+      const ajena = await propio.casos.listarPagos.ejecutar(s.tesoreroB.actor, { pagina: '1', limite: '50' });
+      assert.deepEqual([ajena.total, ajena.pagos], [0, []]);
+      for (const sinPermiso of [propio.casos.resumenDeCaja.ejecutar(s.operadorA.actor), propio.casos.listarPagos.ejecutar(s.operadorA.actor, { pagina: '1', limite: '1' })]) {
+        await assert.rejects(sinPermiso, ErrorAccesoDenegado);
+      }
+    });
+
     test('baja lógica: conserva cuotas y pagos, y no admite cuotas ni pagos nuevos', async () => {
       const x = await e.casos.registrarAsociado.ejecutar(esc.tesoreroA.actor, { nombre: 'Baja Prueba', documento: 'BAJA-001' });
       await e.casos.generarCuotas.ejecutar(esc.tesoreroA.actor, { periodo: '2026-10', importeCentimos: 800 });
