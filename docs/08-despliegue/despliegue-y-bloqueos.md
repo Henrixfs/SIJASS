@@ -1,6 +1,10 @@
 # Despliegue de SIJASS: qué está listo y qué falta
 
-**Estado:** el contenedor y su verificación están **listos y probados en local y en CI**. El **despliegue real no existe**: no hay dominio, DNS, hosting ni CDN. Este documento nombra, para cada tarea que depende de un servicio externo, **qué servicio, qué acceso o qué dato se necesita**. Ninguna evidencia de despliegue se simula: la columna «despliegue» de la [matriz de cumplimiento](../07-evaluacion-final/matriz-cumplimiento.md) dice «sin medir».
+**Estado:** el contenedor y su verificación están **listos y probados en local y en CI**. Desde el 2026-11-29 existe una **demo en AWS** con datos ficticios, sin dominio propio (§0). Este documento nombra, para cada tarea que depende de un servicio externo, **qué servicio, qué acceso o qué dato se necesita**. Ninguna evidencia de despliegue se simula: la columna «despliegue» de la [matriz de cumplimiento](../07-evaluacion-final/matriz-cumplimiento.md) dice «sin medir» mientras no se mida contra el despliegue.
+
+## 0. Demo en AWS (2026-11-29)
+
+Dos máquinas detrás de un balanceador y de CloudFront (HTTPS con el dominio de CloudFront), con PostgreSQL en un contenedor en una de ellas. El mismo día se desplegó la versión `c2b1609` máquina por máquina con [`despliegue/aws`](../../despliegue/aws/README.md), y ambas quedaron sanas en el balanceador. El despliegue automático desde GitHub está preparado; **su primera ejecución completa está pendiente**. La tabla de abajo describe lo que sigue faltando para un despliegue definitivo.
 
 ## 1. Lo que ya funciona
 
@@ -15,6 +19,7 @@
 | Contrato OpenAPI de las 35 operaciones (24 hasta `s1e`; las nuevas son de acceso, equipo y plataforma de `s2a`), con prueba de coherencia | [`docs/api/openapi.yaml`](../api/openapi.yaml) | `npm test` |
 | Escenario de carga k6 con rampa gradual hasta 2.000 usuarios | [`tecnologia/carga/`](../../tecnologia/carga/) | Humo y rampa **locales** (ver §4) |
 | Publicación manual de la imagen en GHCR | [`publicar-imagen.yml`](../../.github/workflows/publicar-imagen.yml) | **No ejecutado** (requiere autorización) |
+| Despliegue continuo en la demo de AWS, con vuelta atrás | [`desplegar.yml`](../../.github/workflows/desplegar.yml), [`despliegue/aws`](../../despliegue/aws/README.md) | Guiones ejecutados a mano contra las dos máquinas; flujo de GitHub **pendiente de su primera ejecución** |
 | Proxy HTTPS (Caddy) preparado | [`Caddyfile`](../../Caddyfile), perfil `https` del compose | **No verificado**: necesita un dominio |
 
 Ejecución local de la pila:

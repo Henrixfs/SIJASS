@@ -1,0 +1,2 @@
+# Los guiones de shell se ejecutan en Linux: siempre con fin de línea LF.
+*.sh text eol=lf
