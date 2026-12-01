@@ -3,7 +3,8 @@
  * manifiesto. El asistente solo sirve texto de un corpus que haya superado esta validación.
  */
 
-export type EstadoDocumento = 'aprobado' | 'ejemplo';
+/** `cargado`: subido por la JASS, sin revisión técnica (s2e); un manifiesto no puede declararlo. */
+export type EstadoDocumento = 'aprobado' | 'ejemplo' | 'cargado';
 export type EstadoCorpus = EstadoDocumento;
 
 export interface PaginaCorpus {

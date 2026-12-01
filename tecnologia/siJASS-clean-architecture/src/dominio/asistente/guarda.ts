@@ -64,6 +64,20 @@ export function contieneContenidoSanitarioRestringido(texto: string): boolean {
   });
 }
 
+const HABLA_DE_CLORO = /\b(?:cloro(?! residual\b)|clorad[oa]s?|hipoclorito|lejia)\b/;
+const CONCENTRACION = /\b\d+(?: \d+)? ?ppm\b/;
+const CANTIDAD_DE_PRODUCTO = /\b\d+(?: \d+)? ?(?:kg|kilos?|g|gr|gramos?|ml|mililitros?|cucharad?as?|gotas?)\b/;
+
+/**
+ * Tablas y fórmulas de manuales reales que los patrones de arriba no reconocen porque la cifra y el
+ * verbo van lejos del producto: una concentración en ppm, o una cantidad en un texto que trata de
+ * cloro. Se usa con documentos cargados y con lo que redacta el modelo; sigue siendo por patrones.
+ */
+export function contieneCantidadDeProducto(texto: string): boolean {
+  const t = normalizar(texto.normalize('NFKC'));
+  return CONCENTRACION.test(t) || (HABLA_DE_CLORO.test(t) && CANTIDAD_DE_PRODUCTO.test(t));
+}
+
 export function referenciaSanitariaPermitida(documento: Pick<DocumentoCorpus, 'id' | 'titulo' | 'version'>): boolean {
   return !contieneContenidoSanitarioRestringido(`${documento.id} ${documento.titulo} ${documento.version}`);
 }
@@ -81,3 +95,4 @@ export const MENSAJE_FUERA_DE_TEMA =
 export const MENSAJE_SIN_INFORMACION =
   'No se encontró evidencia: los documentos disponibles no tienen información para responder esa pregunta. Reformúlela o consulte al responsable técnico de su JASS.';
 export const ADVERTENCIA_EJEMPLO = 'Los documentos de este corpus son de EJEMPLO y no están aprobados: no los use como procedimiento.';
+export const ADVERTENCIA_CARGADO = 'Respuesta basada en los documentos cargados por su JASS, sin revisión técnica: compruébela en las citas.';

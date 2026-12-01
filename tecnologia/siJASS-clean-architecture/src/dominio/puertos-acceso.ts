@@ -8,6 +8,7 @@
 import type { Membresia, Rol, Sesion, Usuario } from './acceso.js';
 import type { Asociado, Cuota, Pago, ReversaPago } from './padron.js';
 import type { Reservorio } from './reservorio.js';
+import type { DocumentoCargado } from './asistente/documentos.js';
 import type { CategoriaIncidencia, EstadoIncidencia, EventoIncidencia, Incidencia, MatrizPrioridad, Prioridad, ReglasPrioridad, TipoFoto } from './incidencia.js';
 
 export type EstadoJass = 'activa' | 'suspendida';
@@ -277,6 +278,30 @@ export interface RepositorioIncidencias {
   registrarResultadoFoto(jassId: string, actorId: string, clave: string, resultado: Readonly<Record<string, unknown>>): Promise<void>;
 }
 
+// ---------------------------------------------------------------------------
+// Documentos del asistente (s2e-documentos-asistente).
+// ---------------------------------------------------------------------------
+
+export interface RepositorioDocumentos {
+  /** Documentos de la JASS, del más antiguo al más reciente. */
+  listar(jassId: string): Promise<DocumentoCargado[]>;
+  /** Pone en fila las cargas de una JASS hasta que termine la transacción, para respetar los topes. */
+  bloquearBiblioteca(jassId: string): Promise<void>;
+  /** @throws ErrorConflicto('documento-duplicado') si la JASS ya tiene ese mismo archivo. */
+  crear(documento: DocumentoCargado): Promise<void>;
+  /** `false` si no existe en esa JASS. */
+  eliminar(jassId: string, id: string): Promise<boolean>;
+}
+
+/** Lectura del texto de un PDF; la implementación pone la librería. */
+export interface ExtractorTexto {
+  /**
+   * Texto de cada página, en orden.
+   * @throws ErrorDatoInvalido('documento-ilegible' | 'documento-demasiado-largo')
+   */
+  extraerPdf(contenido: Uint8Array): Promise<string[]>;
+}
+
 export interface RepositoriosAcceso {
   readonly jass: RepositorioJass;
   readonly reservorios: RepositorioReservoriosJass;
@@ -288,6 +313,7 @@ export interface RepositoriosAcceso {
   readonly pagos: RepositorioPagos;
   readonly auditoria: RepositorioAuditoria;
   readonly incidencias: RepositorioIncidencias;
+  readonly documentos: RepositorioDocumentos;
 }
 
 /** Costura de pruebas: envuelve los repositorios de cada transacción (p. ej. para inyectar un fallo). */

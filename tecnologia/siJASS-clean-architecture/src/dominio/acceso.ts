@@ -93,6 +93,7 @@ export type Permiso =
   | 'mediciones.registrar'
   | 'mediciones.leer'
   | 'asistente.consultar'
+  | 'asistente.documentos.gestionar'
   | 'acceso-asociado.restablecer'
   | 'equipo.gestionar'
   | 'jass.gestionar'
@@ -122,6 +123,8 @@ const REGLAS: Readonly<Record<Permiso, { readonly perfil: Perfil; readonly roles
   'mediciones.leer': { perfil: 'personal', roles: TODO_EL_PERSONAL },
   // s1d: consultan el asistente documental operador, tesorero y consejo; el asociado no.
   'asistente.consultar': { perfil: 'personal', roles: TODO_EL_PERSONAL },
+  // s2e: solo el Consejo decide qué documentos usa (y envía) el asistente de su JASS.
+  'asistente.documentos.gestionar': { perfil: 'personal', roles: ['consejo'] },
   // s2a: Tesorería y Consejo restablecen la clave de un asociado; solo el Consejo gestiona su equipo;
   // la plataforma gestiona las JASS y ningún permiso de negocio la incluye.
   'acceso-asociado.restablecer': { perfil: 'personal', roles: PERSONAL_CON_PADRON },

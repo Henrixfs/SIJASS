@@ -26,6 +26,23 @@ const PALABRAS_DE_FUNCION = new Set(
 /** Quita variantes de escritura y caracteres invisibles que ocultarían un dato a los patrones. */
 const limpiar = (texto: string): string => texto.normalize('NFKC').replace(/\p{Cf}/gu, '');
 
+/**
+ * En un documento que la JASS declara público (s2e, design.md D7): correos, DNI (8 dígitos
+ * seguidos, o más separados tras la sigla) y celulares. Las normas y las fechas («007-2021») se
+ * admiten, a diferencia de la regla estricta de arriba, que descartaría casi cualquier norma.
+ */
+const PATRONES_PERSONALES_EN_DOCUMENTO: readonly RegExp[] = [
+  /\S+@\S+/u,
+  /(?<!\p{Nd})\p{Nd}{8}(?!\p{Nd})/u,
+  /(?<!\p{Nd})9\p{Nd}{2}[\s.-]?\p{Nd}{3}[\s.-]?\p{Nd}{3}(?!\p{Nd})/u,
+  /\bD\.?N\.?I\.?\b\D{0,12}\p{Nd}(?:[\s.-]?\p{Nd}){6,}/iu,
+];
+
+export function contieneDatoPersonalEnDocumento(texto: string): boolean {
+  const t = limpiar(texto);
+  return PATRONES_PERSONALES_EN_DOCUMENTO.some((patron) => patron.test(t));
+}
+
 export function contieneDatoIdentificable(texto: string): boolean {
   const t = limpiar(texto);
   return PATRONES_DATO.some((patron) => t.search(patron) !== -1);
@@ -33,7 +50,10 @@ export function contieneDatoIdentificable(texto: string): boolean {
 
 /** `true` si la palabra que empieza en `inicio` abre una oración. Un punto tras una abreviatura corta no cuenta. */
 function abreOracion(texto: string, inicio: number): boolean {
-  const antes = texto.slice(0, inicio).replace(/[\s"'«»“”([]+$/u, '');
+  const previo = texto.slice(0, inicio);
+  // También abre oración lo que empieza una línea o una viñeta («- Coordina…»).
+  if (/(?:(?:^|\n|[.!?:])[ \t]*(?:[-•*]|\d{1,2}[.)])|\n)[ \t"'«“¿¡(]*$/u.test(previo)) return true;
+  const antes = previo.replace(/[\s"'«»“”([]+$/u, '');
   return antes === '' || /[!?¿¡…]$/u.test(antes) || /\p{L}{4,}\.$/u.test(antes);
 }
 

@@ -225,6 +225,25 @@ Respuesta del asistente redactada con Gemini, opcional y solo con documentos de 
 | Criterio C05 | Filtro de privacidad, verificación, adaptador y fallos (PT15–PT17, PT20, PT24 parcial) | [`asistente-redaccion.test.ts`](../../tecnologia/siJASS-clean-architecture/src/pruebas/unitarias/asistente-redaccion.test.ts), [`proveedor-gemini.test.ts`](../../tecnologia/siJASS-clean-architecture/src/pruebas/unitarias/proveedor-gemini.test.ts), [`api-asistente.test.ts`](../../tecnologia/siJASS-clean-architecture/src/pruebas/integracion/api-asistente.test.ts) | Conjunto de evaluación revisado por personal competente |
 | Criterio C07 | Aviso de envío, explicación rotulada, sin información y no disponible | [`asistente.test.tsx`](../../tecnologia/sijass-web/src/pruebas/asistente.test.tsx) | Usabilidad con operadores reales |
 
+## 3.11. Aporte de s2e
+
+Carga de documentos propios de cada JASS como base del asistente, sin vectores (`s2e-documentos-asistente`, ADR-020). Evidencia **local**; sin CI, sin prueba con el proveedor real y sin despliegue. **No** cierra ningún criterio.
+
+| Criterio | Aporte | Evidencia **local** | Pendiente visible |
+|---|---|---|---|
+| Criterio C02 | Biblioteca por JASS con seguridad por filas, topes y confirmación de documento público | [ADR-020](../01-analisis-de-sistema/07-decisiones-arquitectonicas.md) | RAG con recuperación por significado |
+| Criterio C05 | Pruebas de dominio, extracción de PDF, batería en memoria y PostgreSQL, HTTP e interfaz | [`casos-documentos.ts`](../../tecnologia/siJASS-clean-architecture/src/pruebas/contrato/casos-documentos.ts) y [`api-documentos.test.ts`](../../tecnologia/siJASS-clean-architecture/src/pruebas/integracion/api-documentos.test.ts) | CI |
+| Criterio C07 | Pantalla para subir, ver y eliminar documentos | [`BibliotecaAsistente.tsx`](../../tecnologia/sijass-web/src/paginas/BibliotecaAsistente.tsx) | Usabilidad con usuarios reales |
+
+## 3.12. Aporte de s2f
+
+El asistente conversa con el personal y razona sobre sus documentos, sin verificación frase por frase (`s2f-asistente-conversacion`). Evidencia **local**; sin CI ni despliegue. **No** cierra ningún criterio.
+
+| Criterio | Aporte | Evidencia **local** | Pendiente visible |
+|---|---|---|---|
+| Criterio C05 | Batería de la conversación en memoria y PostgreSQL y pruebas de la pantalla | [`casos-conversacion.ts`](../../tecnologia/siJASS-clean-architecture/src/pruebas/contrato/casos-conversacion.ts) | CI |
+| Criterio C07 | Pantalla de chat con saludo, sugerencias y citas | [`ChatAsistente.tsx`](../../tecnologia/sijass-web/src/paginas/ChatAsistente.tsx) | Usabilidad con usuarios reales |
+
 ## 4. Brechas y decisiones abiertas
 
 Criterios sin diseño documentado o con tensión con una decisión vigente. Ninguna se resuelve en esta matriz; cada una exige una decisión explícita y, cuando corresponda, una ADR nueva.

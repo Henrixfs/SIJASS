@@ -459,11 +459,58 @@ paths:
     get:
       tags: [Asistente]
       operationId: documentosAsistente
-      summary: Documentos del corpus del asistente y su estado
+      summary: Documentos que usa el asistente (los cargados por la JASS o, si no hay, el corpus configurado)
       responses:
         '200': { description: Documentos, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentosAsistente' } } } }
         '401': { $ref: '#/components/responses/E401' }
         '403': { $ref: '#/components/responses/E403' }
+    post:
+      tags: [Asistente]
+      operationId: subirDocumentoAsistente
+      summary: Carga un PDF con texto o un .txt (hasta 5 MiB y 200 páginas) como base del asistente; solo el Consejo
+      parameters:
+        - { name: titulo, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 150 } }
+        - { name: confirmacion, in: query, required: true, schema: { enum: [publico] }, description: 'Quien sube confirma que el documento es público, sin datos personales, y que se enviará al proveedor del modelo' }
+      requestBody: { required: true, content: { application/pdf: { schema: { type: string, format: binary } }, text/plain: { schema: { type: string } } } }
+      responses:
+        '201': { description: Documento guardado (solo su texto), content: { application/json: { schema: { $ref: '#/components/schemas/DocumentoAsistente' } } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '409': { $ref: '#/components/responses/E409' }
+        '413': { $ref: '#/components/responses/E413' }
+        '415': { $ref: '#/components/responses/E415' }
+        '422': { $ref: '#/components/responses/E422' }
+  /v1/asistente/documentos/{id}:
+    delete:
+      tags: [Asistente]
+      operationId: eliminarDocumentoAsistente
+      summary: Elimina un documento cargado de la JASS; solo el Consejo
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Eliminado }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /v1/asistente/conversacion:
+    post:
+      tags: [Asistente]
+      operationId: conversarAsistente
+      summary: Un turno de conversación; la conversación no se guarda en el servidor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mensaje]
+              properties:
+                mensaje: { type: string, minLength: 1, maxLength: 500 }
+                historial: { type: array, maxItems: 50, description: 'Turnos anteriores; se usan los 8 últimos, recortados a 600 caracteres', items: { type: object, required: [de, texto], properties: { de: { enum: [persona, asistente] }, texto: { type: string } } } }
+      responses:
+        '200': { description: Respuesta del asistente, content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaConversacion' } } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '422': { $ref: '#/components/responses/E422' }
+
   /v1/asistente/consultas:
     post:
       tags: [Asistente]
@@ -643,8 +690,8 @@ components:
     E403: { description: 'Sin permiso, recurso inexistente o de otra JASS (indistinguibles), JASS suspendida (`jass-suspendida`) o cambio de clave pendiente (`cambio-de-clave-pendiente`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     E409: { description: Conflicto con el estado actual (duplicado, clave reutilizada, ya revertido), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     E422: { description: Dato inválido, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-    E413: { description: Contenido demasiado grande (la foto admite hasta 5 MiB), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-    E415: { description: Tipo de contenido no admitido (solo JPEG o PNG, comprobado por la firma), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E413: { description: Contenido demasiado grande (la foto y los documentos admiten hasta 5 MiB), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E415: { description: 'Tipo de contenido no admitido (fotos: JPEG o PNG; documentos: PDF o texto)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     E429: { description: Cuenta bloqueada tras 5 intentos fallidos u origen con 50 intentos fallidos en 15 minutos, headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   schemas:
     Error:
@@ -889,19 +936,43 @@ components:
         registradoPor: { type: string, format: uuid }
         estado: { enum: [vigente, anulada] }
         revision: { type: integer }
+    DocumentoAsistente:
+      type: object
+      properties:
+        id: { type: string }
+        titulo: { type: string }
+        version: { type: string, description: En los cargados, la fecha de carga }
+        estado: { enum: [ejemplo, aprobado, cargado] }
+        paginas: { type: integer, description: En los cargados, las páginas con texto }
+        paginasExcluidas: { type: integer, description: 'Solo en los cargados: páginas que no se usan por dosificación o datos personales' }
     DocumentosAsistente:
       type: object
       properties:
-        corpus: { enum: [ejemplo, aprobado] }
+        corpus: { enum: [ejemplo, aprobado, cargado] }
+        puedeGestionar: { type: boolean, description: Si quien consulta puede cargar y eliminar documentos }
         redaccionActiva: { type: boolean, description: 'Las consultas se envían a un proveedor de modelo de lenguaje (ADR-019); la interfaz lo avisa antes de preguntar' }
         nombre: { type: string }
-        documentos: { type: array, items: { type: object, properties: { id: { type: string }, titulo: { type: string }, version: { type: string }, estado: { enum: [ejemplo, aprobado] }, paginas: { type: integer } } } }
+        documentos: { type: array, items: { $ref: '#/components/schemas/DocumentoAsistente' } }
+    RespuestaConversacion:
+      type: object
+      required: [tipo, corpus, mensaje, citas, sugerencias, aviso]
+      properties:
+        tipo: { enum: [saludo, respuesta, sin-informacion, fuera-de-alcance] }
+        corpus: { enum: [ejemplo, aprobado, cargado] }
+        mensaje: { type: string, description: 'Lo que dice el asistente; con el modelo es texto generado a partir de los documentos, sin verificación frase por frase y sin las indicaciones de dosis' }
+        citas: { type: array, maxItems: 4, description: Páginas en las que se apoya, items: { type: object, properties: { documentoId: { type: string }, documento: { type: string }, version: { type: string }, pagina: { type: integer }, fragmento: { type: string } } } }
+        ofrecimiento: { type: string, description: Solo sin modelo }
+        sugerencias: { type: array, maxItems: 3, items: { type: string } }
+        aviso: { type: string, description: De dónde salen los documentos }
+        redaccion: { enum: [generada, no-disponible], description: Ausente si no se usó el modelo }
+        omitido: { type: string, description: Presente si se quitaron indicaciones de dosis o aplicación }
+        modelo: { type: string }
     RespuestaAsistente:
       type: object
       required: [estado, corpus, mensaje, citas]
       properties:
         estado: { enum: [respondida, sin-evidencia, fuera-de-alcance] }
-        corpus: { enum: [ejemplo, aprobado] }
+        corpus: { enum: [ejemplo, aprobado, cargado] }
         mensaje: { type: string }
         respuesta: { type: string, description: Solo en `respondida`; concatenación de los fragmentos citados }
         citas:

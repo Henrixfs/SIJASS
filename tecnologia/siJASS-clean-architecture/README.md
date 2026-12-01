@@ -116,6 +116,25 @@ docker compose --profile cache down                  # apaga también Redis
 
 `POST /v1/asistente/consultas` y `GET /v1/asistente/documentos`. Recuperación léxica y extractiva sobre un corpus validado; responde con citas (documento, versión, página, fragmento literal), se abstiene sin evidencia y rechaza como fuera de alcance todo pedido de dosis o tratamiento. **El corpus incluido (`corpus-ejemplo/`) es ficticio y está rotulado `EJEMPLO`.** Para incorporar el corpus aprobado: un directorio con `manifiesto.json` (ver la especificación) y `ASISTENTE_CORPUS_DIR=<ruta>`; un manifiesto inválido impide arrancar. Local (`s1d`): 393 unitarias, 264 de integración.
 
+### Conversación (`s2f-asistente-conversacion`)
+
+La pestaña *Asistente* es un chat sobre `POST /v1/asistente/conversacion` (`{ mensaje, historial }`). Saluda, ofrece ayuda, sugiere preguntas y sigue el hilo con los 8 últimos turnos, que envía el navegador y **no se guardan**.
+
+- El modelo **razona sobre los documentos**: explica, aconseja y propone pasos. **No se verifica frase por frase**: puede equivocarse o añadir algo que los documentos no dicen. La respuesta se rotula como IA y muestra las páginas consultadas.
+- Un pedido de dosis o tratamiento se rechaza antes de llamar al modelo, y de la respuesta se quitan las oraciones que dosifiquen o indiquen aplicar cloro.
+- Sin Gemini, o si falla, saluda con textos fijos y usa la búsqueda local.
+- Consume los mismos topes del proveedor (10 por minuto y 200 al día). `POST /v1/asistente/consultas` no cambia.
+
+### Documentos propios de la JASS (`s2e-documentos-asistente`, ADR-020)
+
+El **Consejo** sube desde la pestaña *Asistente* un PDF **con texto** o un `.txt`. Mientras la JASS tenga documentos propios, el asistente responde **solo** con ellos; al eliminarlos vuelve el corpus de ejemplo. Requiere la migración `0008` (`npm run migrar`). Sin vectores ni búsqueda por significado: con Gemini activo, viajan al modelo **todas** las páginas utilizables.
+
+- `POST /v1/asistente/documentos?titulo=…&confirmacion=publico` (cuerpo `application/pdf` o `text/plain`) y `DELETE /v1/asistente/documentos/{id}`.
+- Topes: 5 MiB y 200 páginas por archivo; 20 documentos y 200 000 caracteres utilizables por JASS. Se guarda solo el texto, no el archivo.
+- **No se usan** las páginas con correos, DNI, celulares o dosificación; la carga informa cuántas. La detección es por patrones y **no reconoce nombres de personas**.
+- **Privacidad:** el texto sale hacia Google en cada consulta. Con una clave sin facturación, Google puede usarlo y revisarlo: suba solo documentos públicos.
+- Los PDF escaneados como imagen no se pueden leer.
+
 ### Respuesta redactada con Gemini (`s2d-asistente-gemini`, opcional, ADR-019)
 
 Sin configurar nada, el asistente funciona como se describe arriba. Con un proveedor activo, Gemini recibe las páginas permitidas de la base y la pregunta, y redacta una explicación que el código verifica frase por frase contra sus citas; si no supera la verificación se descarta, y si el modelo declara que la base no responde, el asistente dice que no hay información. Si además declara que la pregunta no trata de agua, saneamiento ni la gestión de la JASS (cuotas y pagos incluidos), responde con un aviso **fijo** de que no viene al caso; del modelo solo se usa esa clasificación.
