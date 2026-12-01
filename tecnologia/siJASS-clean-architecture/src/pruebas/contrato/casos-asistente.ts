@@ -68,7 +68,7 @@ export function suiteAsistente(fabrica: FabricaUnidadDeTrabajoAcceso): void {
 
     test('el asociado no consulta (sin permiso)', async () => {
       await assert.rejects(e.casos.asistente.ejecutar(esc.asociadoA1.cuenta.actor, '¿Cómo se toma la muestra?'), (err: unknown) => err instanceof ErrorAccesoDenegado && err.motivo.startsWith('sin-permiso:'));
-      assert.throws(() => e.casos.documentosAsistente.ejecutar(esc.asociadoA1.cuenta.actor), ErrorAccesoDenegado);
+      await assert.rejects(e.casos.documentosAsistente.ejecutar(esc.asociadoA1.cuenta.actor), ErrorAccesoDenegado);
     });
 
     test('preguntas inválidas → 422', async () => {
@@ -89,8 +89,8 @@ export function suiteAsistente(fabrica: FabricaUnidadDeTrabajoAcceso): void {
       for (const fragmento of ['Rosa Quispe', '70000001', 'pregunta por el comparador']) assert.ok(!todo.includes(fragmento), `quedó «${fragmento}» en la auditoría`);
     });
 
-    test('los documentos se listan con su estado y el del corpus', () => {
-      const l = e.casos.documentosAsistente.ejecutar(esc.tesoreroA.actor);
+    test('los documentos se listan con su estado y el del corpus', async () => {
+      const l = await e.casos.documentosAsistente.ejecutar(esc.tesoreroA.actor);
       assert.equal(l.corpus, 'ejemplo');
       assert.ok(l.documentos.length >= 3);
       assert.ok(l.documentos.every((d) => d.estado === 'ejemplo' && d.titulo.startsWith('EJEMPLO') && d.paginas >= 1));
@@ -291,7 +291,7 @@ export function suiteAsistente(fabrica: FabricaUnidadDeTrabajoAcceso): void {
         assert.deepEqual(r, await m.sin.ejecutar(esc.operadorA.actor, DPD));
         assert.equal(r.redaccion, undefined);
         assert.equal(m.solicitudes.length, 0);
-        assert.equal(crearEntorno(base, { corpus: mezclado, proveedor: m.proveedor }).casos.documentosAsistente.ejecutar(esc.operadorA.actor).redaccionActiva, false);
+        assert.equal((await crearEntorno(base, { corpus: mezclado, proveedor: m.proveedor }).casos.documentosAsistente.ejecutar(esc.operadorA.actor)).redaccionActiva, false);
       });
 
       test('la pregunta sale con datos y nombres ocultos, y la auditoría solo añade el resultado de la redacción', async () => {
@@ -305,10 +305,10 @@ export function suiteAsistente(fabrica: FabricaUnidadDeTrabajoAcceso): void {
         for (const fragmento of ['Rosa', '70000001', 'comparador DPD', 'Compare el color']) assert.ok(!todo.includes(fragmento), `quedó «${fragmento}» en la auditoría`);
       });
 
-      test('la lista de documentos indica si la redacción está activa', () => {
+      test('la lista de documentos indica si la redacción está activa', async () => {
         const activo = crearEntorno(base, { proveedor: montar(noSabe).proveedor });
-        assert.equal(activo.casos.documentosAsistente.ejecutar(esc.operadorA.actor).redaccionActiva, true);
-        assert.equal(e.casos.documentosAsistente.ejecutar(esc.operadorA.actor).redaccionActiva, false);
+        assert.equal((await activo.casos.documentosAsistente.ejecutar(esc.operadorA.actor)).redaccionActiva, true);
+        assert.equal((await e.casos.documentosAsistente.ejecutar(esc.operadorA.actor)).redaccionActiva, false);
       });
     });
   });

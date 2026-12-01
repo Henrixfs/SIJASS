@@ -19,7 +19,7 @@
 | HU09 Usuarios y roles | Must | RF01 | RNF05 | DA06 | ADR-008 | IdentidadYPermisos | PT06, PT13 | Diseño propuesto |
 | HU10 Historial y reportes | Must | RF11 | RNF03, RNF05 | DA04, DA06 | ADR-004 | MedicionesAuditoria, Reportes | PT10, PT13 | Diseño propuesto |
 | HU11 Alertas | Could | RF12 | RNF04 | DA10 | ADR-010 | Notificador | PT18 | Futuro |
-| HU12 Asistente RAG | Must | RF13, RF14 | RNF09, RNF10 | DA10, DA11 | ADR-007, ADR-012, ADR-015, ADR-019 | ConsultaAsistente, IngestaDocumental, RecuperadorRAG, GeneradorRespuesta | PT08, PT15, PT16, PT17, PT20, PT24 | Prototipo parcial: etapa 1 con corpus de ejemplo (`s2d`); ingestión y recuperación por significado, diseño propuesto |
+| HU12 Asistente RAG | Must | RF13, RF14 | RNF09, RNF10 | DA10, DA11 | ADR-007, ADR-012, ADR-015, ADR-019, ADR-020 | ConsultaAsistente, IngestaDocumental, RecuperadorRAG, GeneradorRespuesta | PT08, PT15, PT16, PT17, PT20, PT24, PT31, PT32 | Prototipo parcial: etapa 1 con corpus de ejemplo (`s2d`); ingestión y recuperación por significado, diseño propuesto; carga de documentos por JASS sin vectores (`s2e`, en local) |
 | HU13 Advertencias de integridad | Should | RF15 | RNF03 | DA12 | ADR-014 | ValidacionDatos | PT19 | Diseño propuesto |
 | Transversal | — | — | RNF07 | DA05, DA07 | ADR-001, ADR-006, ADR-009, ADR-011 | API NestJS, contrato OpenAPI | PT21, PT25 | Diseño propuesto |
 | HU05 Padrón de asociados (rendimiento) | Must | RF03, RF04 | RNF05 | DA05 | ADR-018 | ListarAsociados, ListadoEnCache, CacheRedis | PT29 | Prototipo (caché opcional, verificada en local) |

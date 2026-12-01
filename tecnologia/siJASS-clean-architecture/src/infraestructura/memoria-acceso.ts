@@ -3,6 +3,7 @@ import type { Membresia, Sesion, Usuario } from '../dominio/acceso.js';
 import { ErrorConflicto } from '../dominio/errores.js';
 import type { Asociado, Cuota, Pago, ReversaPago } from '../dominio/padron.js';
 import type { Reservorio } from '../dominio/reservorio.js';
+import type { DocumentoCargado } from '../dominio/asistente/documentos.js';
 import type { EventoIncidencia, Incidencia, MatrizPrioridad, ReglasPrioridad } from '../dominio/incidencia.js';
 import type {
   CambiosIncidencia,
@@ -24,6 +25,7 @@ import type {
   RepositorioAsociados,
   RepositorioAuditoria,
   RepositorioCuotas,
+  RepositorioDocumentos,
   RepositorioJass,
   RepositorioMembresias,
   RepositorioPagos,
@@ -52,6 +54,7 @@ export interface EstadoAcceso {
   reglasIncidencia: Array<{ jassId: string; version: number; reglas: MatrizPrioridad }>;
   fotos: Map<string, FotoGuardada & { jassId: string }>;
   operacionesFoto: Map<string, { payloadHash: string; resultado: Readonly<Record<string, unknown>> | null }>;
+  documentos: Map<string, DocumentoCargado>;
 }
 
 export function estadoAccesoVacio(): EstadoAcceso {
@@ -71,6 +74,7 @@ export function estadoAccesoVacio(): EstadoAcceso {
     reglasIncidencia: [],
     fotos: new Map(),
     operacionesFoto: new Map(),
+    documentos: new Map(),
   };
 }
 
@@ -91,6 +95,7 @@ function copiar(e: EstadoAcceso): EstadoAcceso {
     reglasIncidencia: [...e.reglasIncidencia],
     fotos: new Map(e.fotos),
     operacionesFoto: new Map(e.operacionesFoto),
+    documentos: new Map(e.documentos),
   };
 }
 
@@ -482,6 +487,26 @@ class IncidenciasMemoria implements RepositorioIncidencias {
   }
 }
 
+class DocumentosMemoria implements RepositorioDocumentos {
+  constructor(private readonly e: EstadoAcceso) {}
+  async listar(jassId: string): Promise<DocumentoCargado[]> {
+    return [...this.e.documentos.values()]
+      .filter((d) => d.jassId === jassId)
+      .sort((a, b) => (a.subidoEn === b.subidoEn ? (a.id < b.id ? -1 : 1) : a.subidoEn < b.subidoEn ? -1 : 1));
+  }
+  // La memoria serializa las transacciones, así que el bloqueo es implícito.
+  async bloquearBiblioteca(): Promise<void> {}
+  async crear(documento: DocumentoCargado): Promise<void> {
+    for (const o of this.e.documentos.values()) {
+      if (o.jassId === documento.jassId && o.sha256 === documento.sha256) throw new ErrorConflicto('documento-duplicado');
+    }
+    this.e.documentos.set(documento.id, documento);
+  }
+  async eliminar(jassId: string, id: string): Promise<boolean> {
+    return this.e.documentos.get(id)?.jassId === jassId && this.e.documentos.delete(id);
+  }
+}
+
 export function repositoriosAccesoMemoria(e: EstadoAcceso): RepositoriosAcceso {
   return {
     jass: new JassMemoria(e),
@@ -494,6 +519,7 @@ export function repositoriosAccesoMemoria(e: EstadoAcceso): RepositoriosAcceso {
     pagos: new PagosMemoria(e),
     auditoria: new AuditoriaMemoria(e),
     incidencias: new IncidenciasMemoria(e),
+    documentos: new DocumentosMemoria(e),
   };
 }
 

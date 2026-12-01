@@ -1485,7 +1485,7 @@
               ],
               "variable": []
             },
-            "description": "Documentos del corpus del asistente y su estado"
+            "description": "Documentos que usa el asistente (los cargados por la JASS o, si no hay, el corpus configurado)"
           },
           "event": [
             {
@@ -1494,6 +1494,122 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('el estado está declarado en el contrato (200, 401, 403)', () => pm.expect([200, 401, 403]).to.include(pm.response.code));",
+                  "pm.test('responde en menos de 2 s', () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v1/asistente/documentos",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/asistente/documentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "asistente",
+                "documentos"
+              ],
+              "variable": []
+            },
+            "description": "Carga un PDF con texto o un .txt (hasta 5 MiB y 200 páginas) como base del asistente; solo el Consejo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('el estado está declarado en el contrato (201, 401, 403, 409, 413, 415, 422)', () => pm.expect([201, 401, 403, 409, 413, 415, 422]).to.include(pm.response.code));",
+                  "pm.test('responde en menos de 2 s', () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /v1/asistente/documentos/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/asistente/documentos/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "asistente",
+                "documentos",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "00000000-0000-4000-8000-000000000000"
+                }
+              ]
+            },
+            "description": "Elimina un documento cargado de la JASS; solo el Consejo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('el estado está declarado en el contrato (204, 401, 403)', () => pm.expect([204, 401, 403]).to.include(pm.response.code));",
+                  "pm.test('responde en menos de 2 s', () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v1/asistente/conversacion",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mensaje\": \"x\",\n  \"historial\": [\n    {\n      \"de\": \"persona\",\n      \"texto\": \"texto\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/asistente/conversacion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "asistente",
+                "conversacion"
+              ],
+              "variable": []
+            },
+            "description": "Un turno de conversación; la conversación no se guarda en el servidor"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('el estado está declarado en el contrato (200, 401, 403, 422)', () => pm.expect([200, 401, 403, 422]).to.include(pm.response.code));",
                   "pm.test('responde en menos de 2 s', () => pm.expect(pm.response.responseTime).to.be.below(2000));"
                 ]
               }

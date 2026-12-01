@@ -33,8 +33,9 @@ import {
   RegistrarIncidencia,
   SubirFotoIncidencia,
 } from './incidencias.js';
-import { ConsultarAsistente, ListarDocumentosAsistente, type ProveedorLLM } from './asistente.js';
-import { motivoSinRedaccion } from '../dominio/asistente/contexto.js';
+import { BasesAsistente, ConsultarAsistente, ListarDocumentosAsistente, type ProveedorLLM } from './asistente.js';
+import { ConversarAsistente } from './conversacion.js';
+import { EliminarDocumentoAsistente, SubirDocumentoAsistente } from './documentos-asistente.js';
 import type { Corpus } from '../dominio/asistente/corpus.js';
 import type { UnidadDeTrabajo } from '../dominio/puertos.js';
 
@@ -79,7 +80,10 @@ export interface Casos {
   readonly historial: ConsultarHistorial;
   readonly catalogo: ConsultarCatalogo;
   readonly asistente: ConsultarAsistente;
+  readonly conversacion: ConversarAsistente;
   readonly documentosAsistente: ListarDocumentosAsistente;
+  readonly subirDocumento: SubirDocumentoAsistente;
+  readonly eliminarDocumento: EliminarDocumentoAsistente;
   readonly salud: ConsultarSalud;
   readonly registrarIncidencia: RegistrarIncidencia;
   readonly listarIncidencias: ListarIncidencias;
@@ -142,7 +146,10 @@ export function construirCasos(d: DependenciasAcceso, unidadMediciones: UnidadDe
     historial: new ConsultarHistorial(unidadMediciones),
     catalogo: new ConsultarCatalogo(),
     asistente: new ConsultarAsistente(d, corpus, proveedor),
-    documentosAsistente: new ListarDocumentosAsistente(corpus, proveedor !== undefined && motivoSinRedaccion(corpus) === undefined),
+    conversacion: new ConversarAsistente(d, new BasesAsistente(d, corpus, proveedor)),
+    documentosAsistente: new ListarDocumentosAsistente(d, corpus, proveedor !== undefined),
+    subirDocumento: new SubirDocumentoAsistente(d),
+    eliminarDocumento: new EliminarDocumentoAsistente(d),
     salud: new ConsultarSalud(d.unidadDeTrabajo),
     registrarIncidencia: new RegistrarIncidencia(d),
     listarIncidencias: new ListarIncidencias(d),

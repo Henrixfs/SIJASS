@@ -521,3 +521,45 @@
 .v3 .nota-busqueda { margin: -8px 0 14px; }
 .v3 .nota-busqueda:empty { margin: 0; }
 .v3 .cobrando { margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; background: #E3F4F1; color: #0C4F5A; font-size: 14px; }
+
+/* Documentos propios del asistente (s2e). */
+.v3 .asis-d { flex-direction: column; gap: 14px; min-width: 0; }
+.v3 .asis-d .banda { min-height: 220px; }
+/* La foto crece con la lista: los títulos largos no se recortan. */
+.v3 .asis-d .banda .c { position: relative; left: 0; top: 0; transform: none; padding: 34px 28px 52px; overflow-wrap: anywhere; }
+.v3 .biblio-v3 { display: flex; flex-direction: column; gap: 12px; flex: none; }
+.v3 .biblio-v3 h3 { font-size: 20px; }
+.v3 .biblio-nota { color: var(--suave); font-size: 15px; }
+.v3 .biblio-v3 ul { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.v3 .biblio-v3 li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
+.v3 .biblio-v3 li small { display: block; color: var(--suave); }
+.v3 .biblio-confirmar { display: flex; flex-wrap: wrap; gap: 8px; }
+.v3 .biblio-v3 form { display: flex; flex-direction: column; gap: 12px; }
+.v3 .biblio-campo { display: flex; flex-direction: column; gap: 6px; font-weight: 700; font-size: 14px; }
+.v3 .biblio-campo input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; padding: 10px 12px; border: 1.5px solid #6F8B90; border-radius: 14px; background: #fff; color: var(--tinta); font: inherit; font-weight: 500; }
+.v3 .biblio-acepto { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; font-size: 14px; }
+.v3 .biblio-acepto input { flex: none; width: 24px; height: 24px; margin: 2px 0 0; accent-color: var(--teal); }
+.v3 .biblio-v3 .error-cajon { margin: 0; }
+
+/* Conversación con el asistente (s2f). */
+.v3 .chat-v3 { display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; overflow: visible; }
+.v3 .chat-v3 .hilo { display: flex; flex-direction: column; gap: 12px; height: max(320px, calc(100vh - 480px)); overflow-y: auto; overflow-wrap: anywhere; padding: 2px; }
+.v3 .chat-v3 > .bt { align-self: flex-start; min-height: 44px; flex: none; }
+.v3 .chat-v3 .sugeridas button { min-height: 44px; text-align: left; }
+.v3 .chat-v3 .error-cajon { margin: 0; }
+.v3 .burbuja { display: flex; flex-direction: column; gap: 10px; flex: none; max-width: 90%; padding: 14px 18px; border-radius: 22px; }
+.v3 .burbuja.de-asistente { align-self: flex-start; background: #F1F9F8; border: 1px solid #D2EAE6; border-bottom-left-radius: 6px; }
+.v3 .burbuja.de-persona { align-self: flex-end; background: var(--teal); color: #fff; border-bottom-right-radius: 6px; }
+.v3 .burbuja p { font-size: 17px; }
+.v3 .burbuja .ofrece { font-weight: 700; }
+.v3 .burbuja .dicho { white-space: pre-line; line-height: 1.5; }
+.v3 .burbuja .sello-ia { font-size: 12px; font-weight: 700; color: var(--teal); }
+.v3 .burbuja .nota-r { margin: 0; font-size: 14px; }
+.v3 .burbuja.pensando { color: var(--suave); }
+.v3 .fuentes { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.v3 .fuentes summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-size: 14px; }
+.v3 .fuentes summary i { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 10px 10px 10px 3px; background: var(--teal); color: #fff; font-style: normal; font-weight: 800; }
+/* Una línea por página: el título largo se recorta y se lee entero en la biblioteca. */
+.v3 .fuentes summary span { min-width: 0; }
+.v3 .fuentes summary strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
+.v3 .fuentes blockquote { max-height: 220px; margin: 4px 0 0; padding: 12px 14px; overflow-y: auto; white-space: pre-line; background: #fff; font-size: 15px; }

@@ -9,6 +9,8 @@ import { suiteAislamiento } from '../contrato/casos-aislamiento.js';
 import { suiteIdentidad } from '../contrato/casos-identidad.js';
 import { suitePadron } from '../contrato/casos-padron.js';
 import { suiteAsistente } from '../contrato/casos-asistente.js';
+import { suiteDocumentos } from '../contrato/casos-documentos.js';
+import { suiteConversacion } from '../contrato/casos-conversacion.js';
 import { suiteReservorios } from '../contrato/casos-reservorios.js';
 import { suiteIncidencias } from '../contrato/casos-incidencias.js';
 import { crearPool } from './entorno.js';
@@ -26,5 +28,7 @@ describe('acceso y padrón (PostgreSQL)', () => {
   describe('padrón, cuotas, pagos y portal', () => suitePadron(fabrica));
   describe('reservorios (s1c)', () => suiteReservorios(fabrica));
   describe('asistente documental (s1d)', () => suiteAsistente(fabrica));
+  describe('documentos del asistente (s2e)', () => suiteDocumentos(fabrica));
+  describe('conversación con el asistente (s2f)', () => suiteConversacion(fabrica));
   describe('incidencias (s1f)', () => suiteIncidencias(fabrica));
 });

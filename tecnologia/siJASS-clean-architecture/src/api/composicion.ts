@@ -15,6 +15,7 @@ import type { ProveedorLLM } from '../aplicacion/asistente.js';
 import { motivoSinRedaccion, type MotivoSinRedaccion } from '../dominio/asistente/contexto.js';
 import type { Corpus } from '../dominio/asistente/corpus.js';
 import { ProveedorGemini } from '../infraestructura/proveedor-gemini.js';
+import { ExtractorPdf } from '../infraestructura/extractor-pdf.js';
 import type { ConfiguracionApi, ConfiguracionLlm } from './config.js';
 
 const MOTIVOS: Record<MotivoSinRedaccion, string> = {
@@ -30,7 +31,7 @@ export function crearProveedor(llm: ConfiguracionLlm | undefined, corpus: Corpus
   if (llm.clave === undefined) return desactivar('falta ASISTENTE_LLM_API_KEY');
   const motivo = motivoSinRedaccion(corpus);
   if (motivo) return desactivar(MOTIVOS[motivo]);
-  registrar(`Asistente: redacción con IA activa (Gemini, ${llm.modelo}). Las preguntas y las páginas del corpus se envían a Google.`);
+  registrar(`Asistente: redacción con IA activa (Gemini, ${llm.modelo}). Las preguntas y las páginas del corpus o de los documentos cargados se envían a Google.`);
   return new ProveedorGemini({ clave: llm.clave, modelo: llm.modelo, maxDiario: llm.maxDiario, registrar });
 }
 
@@ -54,6 +55,7 @@ export function componer(config: Pick<ConfiguracionApi, 'databaseUrl' | 'jwtSecr
     tokens: new TokensHs256(config.jwtSecret),
     claves: new GeneradorClavesAleatorio(palabrasDeClaveDeEntorno(process.env)),
     limitador: new LimitadorDeIntentosMemoria(),
+    extractor: new ExtractorPdf(),
     cache,
   };
   const corpus = cargarCorpus(config.corpusDir ?? fileURLToPath(DIRECTORIO_CORPUS_EJEMPLO));

@@ -5,6 +5,7 @@ import type { GeneradorIds, Reloj } from '../../dominio/puertos.js';
 import type { CacheTexto } from '../../dominio/puertos-cache.js';
 import type {
   ContextoTransaccion,
+  ExtractorTexto,
   GeneradorClaves,
   LimitadorDeIntentos,
   RepositoriosAcceso,
@@ -23,6 +24,8 @@ export interface DependenciasAcceso {
   readonly claves: GeneradorClaves;
   /** Límite de intentos de inicio de sesión por origen (s2a, design.md D9). */
   readonly limitador: LimitadorDeIntentos;
+  /** Lectura del texto de los PDF que se cargan al asistente (s2e). */
+  readonly extractor: ExtractorTexto;
   /** Caché opcional del listado del padrón (s2c); sin ella el listado se calcula siempre. */
   readonly cache?: CacheTexto;
 }

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Inject, NotFoundException, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, NotFoundException, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { Casos } from '../aplicacion/casos.js';
 import type { ActorAutenticado, ContextoAcceso, ContextoPlataforma } from '../dominio/acceso.js';
@@ -253,6 +253,31 @@ export class AsistenteController {
   @Get('documentos')
   documentos(@ActorActual() actor: ContextoAcceso) {
     return this.casos.documentosAsistente.ejecutar(actor);
+  }
+
+  /** Cuerpo binario PDF o texto (hasta 5 MiB) con `titulo` y `confirmacion=publico` en la consulta; solo el Consejo. */
+  @Post('documentos')
+  subirDocumento(
+    @ActorActual() actor: ContextoAcceso,
+    @Query() q: Record<string, unknown>,
+    @Body() body: unknown,
+    @Headers('content-type') tipo: string | undefined,
+  ) {
+    return this.casos.subirDocumento.ejecutar(actor, { titulo: q.titulo, confirmacion: q.confirmacion, contenido: body, tipo });
+  }
+
+  @Delete('documentos/:id')
+  @HttpCode(204)
+  async eliminarDocumento(@ActorActual() actor: ContextoAcceso, @Param('id') id: string): Promise<void> {
+    await this.casos.eliminarDocumento.ejecutar(actor, id);
+  }
+
+  /** Un turno de conversación: `mensaje` y, opcionalmente, los turnos anteriores; no se guardan. */
+  @Post('conversacion')
+  @HttpCode(200)
+  conversar(@ActorActual() actor: ContextoAcceso, @Body() body: unknown) {
+    const b = cuerpo(body);
+    return this.casos.conversacion.ejecutar(actor, { mensaje: b.mensaje, historial: b.historial });
   }
 
   /** `200` con el estado `respondida`, `sin-evidencia` o `fuera-de-alcance`; `422` si la pregunta no es válida. */

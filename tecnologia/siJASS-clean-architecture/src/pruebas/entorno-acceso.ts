@@ -17,6 +17,7 @@ import type { LimitadorDeIntentos, RepositoriosAcceso, UnidadDeTrabajoAcceso } f
 import { ContrasenasScrypt } from '../infraestructura/seguridad/contrasenas-scrypt.js';
 import { TokensHs256 } from '../infraestructura/seguridad/tokens-hs256.js';
 import { GeneradorClavesAleatorio } from '../infraestructura/seguridad/generador-claves.js';
+import { ExtractorPdf } from '../infraestructura/extractor-pdf.js';
 import { LimitadorDeIntentosMemoria } from '../infraestructura/limitador-memoria.js';
 import { GeneradorIdsAleatorio } from '../infraestructura/sistema.js';
 import { GeneradorIdsSecuencial, RelojFijo } from './dobles.js';
@@ -60,6 +61,7 @@ export function crearEntorno(
     // Las pruebas no envían origen salvo las del límite, que construyen su propio entorno.
     limitador: opciones.limitador ?? new LimitadorDeIntentosMemoria(),
     cache: opciones.cache,
+    extractor: new ExtractorPdf(),
   };
   return { dependencias, casos: construirCasos(dependencias, opciones.mediciones ?? new UnidadDeTrabajoMemoria(), opciones.corpus ?? cargarCorpus(fileURLToPath(DIRECTORIO_CORPUS_EJEMPLO)), opciones.proveedor), reloj };
 }

@@ -29,7 +29,8 @@
 | ADR-016 | Caché HTTP para estáticos y datos de referencia; sin caché de datos de personas ni de servidor en el MVP | DA05 | Aceptada (implementada en el prototipo) |
 | ADR-017 | Aislamiento entre JASS reforzado en la base con seguridad por filas | DA04, DA05 | Aceptada (implementada en el prototipo) |
 | ADR-018 | Caché opcional en Redis solo para el listado del padrón, invalidada por una marca de versión en PostgreSQL | DA05 | Aceptada (implementada en el prototipo) |
-| ADR-019 | Respuesta del asistente redactada con Gemini desde NestJS, verificada contra citas y entregada por etapas | DA10, DA11 | Aceptada (etapa 1 en el prototipo; probada con el servicio real con preguntas ficticias) |
+| ADR-019 | Respuesta del asistente redactada con Gemini desde NestJS, verificada contra citas (en la consulta documental) y entregada por etapas | DA10, DA11 | Aceptada (etapa 1 en el prototipo; probada con el servicio real con preguntas ficticias) |
+| ADR-020 | Documentos propios de cada JASS como base completa del asistente, sin vectores; el RAG se aplaza | DA05, DA10 | Aceptada (implementada en el prototipo) |
 
 ## 2. Detalle
 
@@ -173,6 +174,15 @@
 - **Alternativas:** que el modelo solo elija y ordene citas (descartada por el usuario: no redacta); llamar al modelo solo cuando la búsqueda por palabras encuentra algo (descartada: rechaza paráfrasis); búsqueda por significado desde ya (aplazada a la etapa 2); servicio Python/FastAPI (ADR-007: sin ingestión ni embeddings todavía, no justifica un segundo servicio); `generateContent` (heredada) o el SDK `@google/genai` (dependencia para una sola llamada); un modelo local (sin recursos).
 - **Consecuencias:** desvío **provisional** de ADR-007, a revisar al incorporar la ingestión de documentos. Texto del corpus y de las preguntas sale del Perú hacia un tercero: un nombre no detectado puede viajar, y sin facturación activa Google puede usar y revisar lo enviado, así que el nivel gratuito se limita a pruebas con preguntas ficticias. La verificación es léxica: reduce las alucinaciones, no garantiza su ausencia. Enviar toda la base no es todavía recuperación por significado ni escala: la resuelve la etapa 2 (ADR-015 sigue abierta). Costo y condiciones del proveedor cambian y se re-verifican.
 - **Cómo retirarla:** quitar `ASISTENTE_LLM_PROVEEDOR` y reiniciar; no hay datos que migrar.
+
+### ADR-020 — Documentos propios de la JASS como base completa, sin vectores
+
+- **Contexto:** para la demo, el 2026-11-30 el usuario pidió subir documentos como base de conocimiento y que el asistente responda solo con ellos, dejando el RAG con vectorización para actualizaciones futuras por falta de tiempo.
+- **Decisión:** el Consejo carga PDF con texto o `.txt`; se guarda **solo el texto por página** en PostgreSQL, aislado por JASS con seguridad por filas. Con documentos propios el asistente usa solo esos (nunca mezclados con el corpus de ejemplo) y envía al modelo todas sus páginas utilizables con la instrucción de ADR-019 y la misma verificación. Cada carga exige confirmar que el documento es público y sin datos personales; no se usan páginas con correos, DNI, celulares o dosificación. Topes: 20 documentos y 200 000 caracteres utilizables por JASS; 5 MiB y 200 páginas por archivo; plazo de 25 s con bases grandes.
+- **Alternativas:** RAG con embeddings y pgvector (ADR-015, **aplazado**: más trabajo y otra evaluación); archivos fijos en el servidor (descartada: la JASS no podría cargar los suyos); enviar el PDF al proveedor (descartada: se pierden las citas verificables por página); guardar el archivo original (innecesario para responder).
+- **Consecuencias:** documentos reales salen del Perú hacia Google en cada consulta; la detección de datos personales es por patrones y no reconoce nombres; en el nivel gratuito Google puede usar y revisar lo enviado, así que antes de usuarios reales se exige facturación activa. El costo y la demora crecen con la biblioteca; el RAG vuelve cuando no quepa. Los PDF escaneados no se leen.
+- **Cómo retirarla:** eliminar los documentos devuelve el corpus de ejemplo; revertir la migración `0008` borra los textos cargados.
+- **Revisión (2026-11-30, `s2f`):** el asistente pasa a conversar (`POST /v1/asistente/conversacion`) y, a pedido del usuario, **razona y aconseja** sobre los documentos. En la conversación **se retira la verificación frase por frase** de ADR-019 (que sigue en `/v1/asistente/consultas`): la fidelidad depende de la instrucción al modelo, se rotula como IA y se muestran las páginas consultadas, así que puede afirmar algo que los documentos no dicen. Se mantiene el rechazo de pedidos de dosis y se retiran de la respuesta las oraciones que dosifiquen. Los últimos turnos viajan al proveedor con los datos identificables ocultos y no se guardan.
 
 ## 3. Mantenimiento del registro
 
