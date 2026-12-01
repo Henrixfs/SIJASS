@@ -1,0 +1,70 @@
+# Despliegue continuo en la demo de AWS (despliegue/aws/README.md). Lo llama `ci.yml` cuando todas
+# las comprobaciones pasan en `main`. A mano («Run workflow») sirve para volver a una versión ya
+# publicada. No hay claves guardadas: GitHub obtiene credenciales temporales (OIDC) que AWS solo
+# entrega a la rama `main` de este repositorio.
+name: Desplegar
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      etiqueta:
+        description: Versión ya publicada a la que volver (12 caracteres del commit)
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  desplegar:
+    name: Desplegar en la demo
+    # `DESPLIEGUE_ACTIVO` distinto de `si` apaga el despliegue (por ejemplo, con las máquinas detenidas).
+    if: github.ref == 'refs/heads/main' && vars.DESPLIEGUE_ACTIVO == 'si'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: despliegue-demo
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROL_DESPLIEGUE }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - id: registro
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Elegir la versión
+        env:
+          PEDIDA: ${{ inputs.etiqueta }}
+        run: |
+          if [ -n "$PEDIDA" ]; then
+            [[ "$PEDIDA" =~ ^[0-9a-f]{12}$ ]] || { echo "La versión son 12 caracteres del commit." >&2; exit 1; }
+            # Al volver atrás no se tocan las migraciones: la base se queda como está.
+            printf 'ETIQUETA=%s\nMIGRAR=no\n' "$PEDIDA" >> "$GITHUB_ENV"
+          else
+            printf 'ETIQUETA=%s\nMIGRAR=si\n' "${GITHUB_SHA:0:12}" >> "$GITHUB_ENV"
+          fi
+      - name: Construir y publicar las imágenes
+        env:
+          REGISTRO: ${{ steps.registro.outputs.registry }}
+        run: |
+          publicada() { aws ecr describe-images --repository-name sijass --image-ids "imageTag=$1" >/dev/null 2>&1; }
+          if [ "$MIGRAR" = no ]; then
+            publicada "$ETIQUETA" || { echo "La versión $ETIQUETA no está publicada." >&2; exit 1; }
+            exit 0
+          fi
+          if ! publicada "$ETIQUETA"; then
+            docker build --quiet -t "$REGISTRO/sijass:$ETIQUETA" .
+            docker push --quiet "$REGISTRO/sijass:$ETIQUETA"
+          fi
+          if ! publicada "$ETIQUETA-migrar"; then
+            docker build --quiet --target migrar -t "$REGISTRO/sijass:$ETIQUETA-migrar" .
+            docker push --quiet "$REGISTRO/sijass:$ETIQUETA-migrar"
+          fi
+      - name: Desplegar máquina por máquina
+        env:
+          GRUPO_DESTINO: ${{ secrets.AWS_GRUPO_DESTINO }}
+          MAQUINAS: ${{ vars.AWS_MAQUINAS }}
+        run: bash despliegue/aws/desplegar.sh

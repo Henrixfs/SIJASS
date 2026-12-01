@@ -175,8 +175,8 @@ jobs:
           if-no-files-found: ignore
 
   # Imagen del contenedor (s1e): se construye, se levanta con PostgreSQL y migraciones, y se
-  # verifica con `scripts/verificar-despliegue.mjs`. No publica nada: la publicación es manual
-  # (`publicar-imagen.yml`).
+  # verifica con `scripts/verificar-despliegue.mjs`. Este trabajo no publica nada; publicar y
+  # desplegar lo hace `desplegar` (abajo) y solo en `main`.
   imagen:
     name: Imagen del contenedor
     runs-on: ubuntu-latest
@@ -221,3 +221,14 @@ jobs:
       - name: Apagar
         if: always()
         run: $COMPOSE down -v
+
+  # Despliegue continuo en la demo: solo al llegar un cambio a `main` y con todo lo anterior en verde.
+  desplegar:
+    name: Despliegue
+    needs: [prototipo, documentacion, integracion, web-e2e, imagen]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/desplegar.yml
+    secrets: inherit

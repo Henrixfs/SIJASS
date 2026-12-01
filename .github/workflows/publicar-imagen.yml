@@ -1,6 +1,6 @@
 # Publicación MANUAL de la imagen en GHCR (s1e, design.md D6). No se ejecuta sola: solo con
-# "Run workflow". Publicar es una acción hacia afuera; el despliegue a un servidor NO está
-# automatizado porque requiere un destino y credenciales que aún no existen.
+# "Run workflow". Publicar es una acción hacia afuera. El despliegue de la demo en AWS no usa
+# esta imagen: va por `desplegar.yml` y su propio registro (despliegue/aws/README.md).
 name: Publicar imagen
 
 on:
