@@ -19,7 +19,7 @@ import {
 import type { RepositoriosAcceso } from '../../dominio/puertos-acceso.js';
 import { esDni } from '../../dominio/documento.js';
 import { ErrorDatoInvalido } from '../../dominio/errores.js';
-import { aplicarClaveTemporal, auditar, enJass, prepararClaveTemporal, recursoAjeno, type DependenciasAcceso } from '../acceso/comun.js';
+import { aplicarClaveTemporal, auditar, enJass, paraLeer, prepararClaveTemporal, recursoAjeno, type DependenciasAcceso } from '../acceso/comun.js';
 import { ListadoEnCache } from './listado-en-cache.js';
 
 /** Estado del acceso de un asociado, sin exponer datos de su cuenta. */
@@ -280,11 +280,12 @@ export class ConsultarPortal {
     if (actor.asociadoId === null) throw new ErrorAccesoDenegado('cuenta-sin-asociado');
     const asociadoId = actor.asociadoId;
     const ahora = this.d.reloj.ahora();
-    return enJass(this.d, actor)(async (r) => {
+    // Solo lectura y sin escrituras propias que releer: puede ir a la réplica (s3a, ADR-021).
+    return paraLeer(this.d).ejecutar(async (r) => {
       const asociado = await r.asociados.buscar(actor.jassId, asociadoId);
       if (!asociado) throw recursoAjeno();
       return armarEstadoDeCuenta(r, actor.jassId, asociado, ahora);
-    });
+    }, { jassId: actor.jassId });
   }
 }
 

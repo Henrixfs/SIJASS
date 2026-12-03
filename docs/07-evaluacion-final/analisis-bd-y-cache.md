@@ -69,7 +69,7 @@ El listado del padrón calculaba el saldo de cada asociado con dos consultas por
 
 - **Hoy:** una sola instancia de PostgreSQL; claves e índices encabezados por `jass_id`; migraciones reversibles; respaldo **sin definir** (depende del servidor, ver [despliegue](../08-despliegue/despliegue-y-bloqueos.md)).
 - **Siguiente paso medible:** `pg_stat_statements` en el piloto para ver las consultas reales; revisar el crecimiento de `evento_auditoria` (solo inserciones) y `pago`.
-- **Si crece:** réplica de lectura para reportes; particionado de `evento_auditoria` por fecha y, solo si una JASS gigante lo justifica, de `pago` por `jass_id`. El diseño ya aísla por `jass_id`, así que extraer una JASS a otra base sería un cambio de conexión, no de esquema.
+- **Si crece:** réplica de lectura (**implementada para el portal**, §9); particionado de `evento_auditoria` por fecha y, solo si una JASS gigante lo justifica, de `pago` por `jass_id`. El diseño ya aísla por `jass_id`, así que extraer una JASS a otra base sería un cambio de conexión, no de esquema.
 
 ## 7. Carga progresiva hasta 2.000 usuarios (local)
 
@@ -96,6 +96,23 @@ Resultado completo en [`carga/`](carga/) (archivo `local-2026-11-26-02-17-32.jso
 - **No medido:** escrituras concurrentes de una misma JASS bajo carga real, varias réplicas, un despliegue, ni la alternativa de paginar o calcular saldos en SQL.
 - **Verificación (local):** lint; 541 pruebas unitarias (núcleo: 98,35 % de líneas y 92,27 % de ramas); 441 de integración (434 antes del cambio, en la misma máquina); 4 con Redis real, incluida su caída y recuperación; 15 de extremo a extremo en navegador con la caché activa.
 - **Verificación (CI, 2026-11-29):** 14 de 14 comprobaciones en verde en el [PR #18](https://github.com/Henrixfs/SIJASS/pull/18), commit `940481d` (ejecuciones [46251638487](https://github.com/Henrixfs/SIJASS/actions/runs/46251638487) y [46251658728](https://github.com/Henrixfs/SIJASS/actions/runs/46251658728)): 541 unitarias en Node.js 22, 24 y 26; 441 de integración; 4 con Redis real; 15 en navegador; imagen del contenedor y documentación. En CI las pruebas en navegador y la imagen corren **sin caché**; la medición de rendimiento es solo local.
+
+## 9. Réplica de lectura (ADR-021)
+
+**Problema medido (2026-12-03, AWS, antes del cambio).** k6 desde la PC del equipo contra la demo (CloudFront → balanceador → dos máquinas `c7i-flex.large`), 2.000 usuarios del portal en escalones de 500, 1.000, 1.500 y 2.000 (60 s cada uno), cada usuario con su propia cuenta, ingresa y lee saldo, cuotas y pagos con pausas de 1 a 3 s. Resultados en `resultados-carga/20261203-124913-portal-2000u/` (fuera del repositorio):
+
+| | 100 usuarios | 2.000 usuarios |
+|---|---|---|
+| Solicitudes | 7.933 | 109.253 |
+| Fallos | 0,3 % | 0,01 % |
+| p95 de las lecturas | 421 ms | **6,6 s** |
+| Respuesta medida por el balanceador (p95, minuto más cargado) | 0,13 s | 7,2 s |
+| CPU de la máquina A (API + PostgreSQL), promedio de 5 min | — | 70 % (pico 91 %) |
+| CPU de la máquina B (solo API) | — | 26 % (pico 34 %) |
+
+El rendimiento se estancó en unas 450 solicitudes por segundo desde los 1.000 usuarios y la demora se produjo dentro de las máquinas. La B estaba ociosa porque sus consultas también iban a la base de la A.
+
+**Cambio.** El portal lee de una réplica en la máquina B; las escrituras, la autorización y el personal siguen en la A; pools de 20 conexiones (`DB_POOL_MAX=20`). Diseño completo en `openspec/changes/s3a-replica-lectura/`.
 
 ## Flags
 

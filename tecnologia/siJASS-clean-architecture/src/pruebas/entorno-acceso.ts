@@ -47,7 +47,17 @@ export interface Entorno {
 /** Dependencias con reloj fijo y contraseñas baratas. `ids` aleatorios por defecto (PostgreSQL). */
 export function crearEntorno(
   unidadDeTrabajo: UnidadDeTrabajoAcceso,
-  opciones: { secuencial?: boolean; reloj?: RelojFijo; mediciones?: UnidadDeTrabajo; corpus?: Corpus; limitador?: LimitadorDeIntentos; cache?: CacheTexto; proveedor?: ProveedorLLM } = {},
+  opciones: {
+    secuencial?: boolean;
+    reloj?: RelojFijo;
+    mediciones?: UnidadDeTrabajo;
+    corpus?: Corpus;
+    limitador?: LimitadorDeIntentos;
+    cache?: CacheTexto;
+    proveedor?: ProveedorLLM;
+    /** Réplica de lectura (s3a); sin ella todo va a `unidadDeTrabajo`. */
+    unidadDeLectura?: UnidadDeTrabajoAcceso;
+  } = {},
 ): Entorno {
   const reloj = opciones.reloj ?? new RelojFijo(AHORA_PRUEBAS);
   const ids: GeneradorIds = opciones.secuencial ? new GeneradorIdsSecuencial() : new GeneradorIdsAleatorio();
@@ -62,6 +72,7 @@ export function crearEntorno(
     limitador: opciones.limitador ?? new LimitadorDeIntentosMemoria(),
     cache: opciones.cache,
     extractor: new ExtractorPdf(),
+    unidadDeLectura: opciones.unidadDeLectura,
   };
   return { dependencias, casos: construirCasos(dependencias, opciones.mediciones ?? new UnidadDeTrabajoMemoria(), opciones.corpus ?? cargarCorpus(fileURLToPath(DIRECTORIO_CORPUS_EJEMPLO)), opciones.proveedor), reloj };
 }

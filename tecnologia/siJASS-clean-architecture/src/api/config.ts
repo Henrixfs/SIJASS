@@ -30,6 +30,30 @@ export interface ConfiguracionApi {
   readonly redisUrl: string | undefined;
   /** Redacción del asistente con un modelo de lenguaje (s2d, ADR-019); `undefined` = solo citas. */
   readonly llm: ConfiguracionLlm | undefined;
+  /** Réplica de lectura de PostgreSQL para el portal (s3a, ADR-021); `undefined` = todo a la principal. */
+  readonly databaseUrlLectura: string | undefined;
+  /** Conexiones máximas de cada pool, principal y réplica (`DB_POOL_MAX`, por defecto 10). */
+  readonly tamanoPool: number;
+}
+
+export const TAMANO_POOL_POR_DEFECTO = 10;
+const TAMANO_POOL_MAXIMO = 200;
+
+/** Valida la dirección de la réplica sin repetirla en el error: lleva la clave de la base. */
+function leerDatabaseUrlLectura(valor: string | undefined): string | undefined {
+  const url = (valor ?? '').trim();
+  if (url === '') return undefined;
+  const protocolo = URL.canParse(url) ? new URL(url).protocol : '';
+  if (protocolo !== 'postgres:' && protocolo !== 'postgresql:') throw new Error('DATABASE_URL_LECTURA inválida: se espera postgres://… o postgresql://…');
+  return url;
+}
+
+function leerTamanoPool(valor: string | undefined): number {
+  const texto = (valor ?? '').trim();
+  if (texto === '') return TAMANO_POOL_POR_DEFECTO;
+  const n = Number(texto);
+  if (!Number.isInteger(n) || n < 1 || n > TAMANO_POOL_MAXIMO) throw new Error(`DB_POOL_MAX inválido: entero de 1 a ${TAMANO_POOL_MAXIMO}.`);
+  return n;
 }
 
 /** Solo las variables propias de SIJASS: un `GEMINI_API_KEY` del equipo no activa nada. Ningún error repite valores. */
@@ -75,5 +99,18 @@ export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configu
   const confiarEnProxy = (env.TRUST_PROXY ?? '').trim() === '1';
   const archivoOpenapi = (env.OPENAPI_FILE ?? '').trim() || ARCHIVO_OPENAPI_LOCAL;
   const redisUrl = leerRedisUrl(env.REDIS_URL);
-  return { jwtSecret, databaseUrl, puerto, origenesPermitidos, directorioWeb, corpusDir, archivoOpenapi, confiarEnProxy, redisUrl, llm: leerLlm(env) };
+  return {
+    jwtSecret,
+    databaseUrl,
+    puerto,
+    origenesPermitidos,
+    directorioWeb,
+    corpusDir,
+    archivoOpenapi,
+    confiarEnProxy,
+    redisUrl,
+    llm: leerLlm(env),
+    databaseUrlLectura: leerDatabaseUrlLectura(env.DATABASE_URL_LECTURA),
+    tamanoPool: leerTamanoPool(env.DB_POOL_MAX),
+  };
 }

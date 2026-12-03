@@ -50,9 +50,19 @@ cambio en main → CI en verde → construir y subir las imágenes a ECR (etique
 - **Entrar a una máquina desde la terminal:** instalar el [complemento de Session Manager](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html) y ejecutar `aws ssm start-session --target <id-de-la-máquina>`.
 - **Respaldo de la base:** en la máquina de la base, `docker exec sijass-db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc'` hacia un archivo protegido.
 
+## Réplica de lectura (ADR-021)
+
+- **Dónde:** contenedor `sijass-db-replica` (`postgres:16`, volumen `sijass-replica`, puerto 5432) en la máquina B, en streaming desde `sijass-db` de la A. Reinicio automático (`unless-stopped`).
+- **Acceso:** usuario `sijass_replica` (solo replicación) y regla `host replication sijass_replica 172.31.0.0/16` en el `pg_hba.conf` de la A; la B está también en el grupo de seguridad `sijass-demo-db`, que solo admite 5432 desde las máquinas de la API.
+- **Ranura `sijass_b`:** la A guarda el WAL que la B aún no recibió (máximo 1 GB, `max_slot_wal_keep_size`), así que la réplica se pone al día sola tras apagar y encender.
+- **API:** en `/etc/sijass/api.env` de las dos máquinas, `DATABASE_URL_LECTURA` (la misma base en la IP privada de la B) y `DB_POOL_MAX=20`. Copia previa en `api.env.antes-replica`.
+- **Comprobar:** en la A, `docker exec sijass-db psql -U sijass -d sijass -c 'select client_addr, state, replay_lag from pg_stat_replication'`; en la B, `docker exec sijass-db-replica psql -U sijass -d sijass -c 'select pg_is_in_recovery()'`.
+- **Retirar:** quitar las dos variables de `api.env` y redesplegar; `docker rm -f sijass-db-replica` en la B y `SELECT pg_drop_replication_slot('sijass_b')` en la A.
+- **Si la réplica se rompe** (por ejemplo, la B estuvo apagada tanto que superó 1 GB de WAL): las API leen solas de la principal; para rehacerla, borrar el contenedor y el volumen de la B y repetir `pg_basebackup -R -X stream -S sijass_b` (con `-C` si la ranura ya no existe).
+
 ## Límites
 
 - Mientras se cambia la segunda máquina atiende una sola; entre ambos cambios pueden convivir las dos versiones durante unos segundos.
 - Las migraciones se aplican antes de cambiar la primera máquina: **deben seguir funcionando con la versión anterior**. Volver atrás no las revierte.
-- PostgreSQL sigue en una sola máquina, sin réplica ni respaldo automático. No termine esa instancia: su disco se borra con ella.
+- La escritura sigue en una sola máquina (la A): la réplica de la B solo atiende lecturas del portal y **no** la reemplaza si la A cae. No hay respaldo automático. No termine esa instancia: su disco se borra con ella.
 - Las dos máquinas, el balanceador y las imágenes generan costo mientras existan.

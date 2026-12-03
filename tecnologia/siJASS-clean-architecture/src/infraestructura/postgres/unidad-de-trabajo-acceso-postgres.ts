@@ -32,22 +32,35 @@ export function repositoriosAccesoPostgres(db: Consultable): RepositoriosAcceso 
   };
 }
 
+export interface OpcionesUnidadAccesoPostgres {
+  /**
+   * Transacciones `READ ONLY` (s3a, design.md D4): para la réplica de lectura. Aunque la dirección
+   * apunte por error a la principal, ninguna lectura puede escribir.
+   */
+  readonly soloLectura?: boolean;
+}
+
 /**
  * `UnidadDeTrabajoAcceso` sobre PostgreSQL: una transacción `READ COMMITTED` por invocación.
  * Confirma si `trabajo` se resuelve y revierte si lanza, propagando el error.
  */
 export class UnidadDeTrabajoAccesoPostgres implements UnidadDeTrabajoAcceso {
+  private readonly inicio: string;
+
   constructor(
     private readonly pool: pg.Pool,
     /** Costura de pruebas; en producción no se usa. */
     private readonly decorar?: DecoradorRepositoriosAcceso,
-  ) {}
+    opciones: OpcionesUnidadAccesoPostgres = {},
+  ) {
+    this.inicio = opciones.soloLectura === true ? 'BEGIN ISOLATION LEVEL READ COMMITTED READ ONLY' : 'BEGIN ISOLATION LEVEL READ COMMITTED';
+  }
 
   async ejecutar<T>(trabajo: (repos: RepositoriosAcceso) => Promise<T>, contexto: ContextoTransaccion): Promise<T> {
     const cliente = await this.pool.connect();
     let conexionDanada: Error | undefined;
     try {
-      await cliente.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      await cliente.query(this.inicio);
       await aplicarContextoDeFilas(cliente, contexto);
       const repos = repositoriosAccesoPostgres(cliente);
       const valor = await trabajo(this.decorar ? this.decorar(repos) : repos);

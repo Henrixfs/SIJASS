@@ -112,6 +112,23 @@ docker compose --profile cache down                  # apaga también Redis
 - Si cambia la forma del listado (`ResumenAsociado`), incremente `FORMATO` en [`listado-en-cache.ts`](src/aplicacion/padron/listado-en-cache.ts).
 - Redis guarda nombres, DNI y saldos: fuera de la máquina de desarrollo use clave, no publique el puerto y no lo guarde en disco (así lo hace el [Compose de despliegue](../../docker-compose.despliegue.yml) con `--profile cache`).
 
+## Réplica de lectura (`s3a-replica-lectura`, opcional)
+
+Sin `DATABASE_URL_LECTURA` la API funciona como siempre. Con ella, el portal del asociado (saldo, cuotas y pagos) se lee de una réplica de PostgreSQL en transacciones de solo lectura (ADR-021); todo lo demás sigue en `DATABASE_URL`. `DB_POOL_MAX` fija las conexiones de cada pool (por defecto 10, de 1 a 200).
+
+```bash
+docker compose up -d --wait
+npm run migrar
+bash scripts/replica-lectura.sh sijass-clean-architecture-postgres-1 5434   # réplica en streaming en 127.0.0.1:5434
+export DATABASE_URL_LECTURA=postgres://sijass:sijass@localhost:5434/sijass
+npm run test:integration:replica                                             # exige DATABASE_URL y DATABASE_URL_LECTURA
+bash scripts/replica-lectura.sh --borrar
+```
+
+- Si la réplica no responde (conexión, apagado o conflicto de recuperación), la lectura se repite en la principal y la réplica se omite 15 s; el registro muestra un aviso sin la dirección.
+- Solo deben leer de la réplica los casos que toleran unos milisegundos de retraso y no releen una escritura propia: se eligen con `paraLeer(d)` en la capa de aplicación.
+- El guion añade a la base principal de desarrollo una regla de replicación en `pg_hba.conf`; usa solo las credenciales desechables (`sijass`/`sijass`).
+
 ## Asistente documental (`s1d-asistente-tecnico`)
 
 `POST /v1/asistente/consultas` y `GET /v1/asistente/documentos`. Recuperación léxica y extractiva sobre un corpus validado; responde con citas (documento, versión, página, fragmento literal), se abstiene sin evidencia y rechaza como fuera de alcance todo pedido de dosis o tratamiento. **El corpus incluido (`corpus-ejemplo/`) es ficticio y está rotulado `EJEMPLO`.** Para incorporar el corpus aprobado: un directorio con `manifiesto.json` (ver la especificación) y `ASISTENTE_CORPUS_DIR=<ruta>`; un manifiesto inválido impide arrancar. Local (`s1d`): 393 unitarias, 264 de integración.

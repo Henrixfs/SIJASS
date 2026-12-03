@@ -108,6 +108,12 @@ jobs:
         run: npm run test:integration:cache
         env:
           REDIS_URL: redis://localhost:6379
+      - name: Portal en una réplica de lectura real (s3a)
+        run: |
+          bash scripts/replica-lectura.sh "${{ job.services.postgres.id }}" 5433
+          npm run test:integration:replica
+        env:
+          DATABASE_URL_LECTURA: postgres://sijass:sijass@localhost:5433/sijass
 
   # Interfaz web y pruebas de extremo a extremo en navegador real: API NestJS + PostgreSQL +
   # interfaz construida (s1b-acceso-cuotas-pagos, design.md D11). Sin `needs`: se ve por separado.
