@@ -11,6 +11,7 @@
     "test:nativo": "npm run build && node --test dist/pruebas/unitarias/*.test.js",
     "test:integration": "npm run build && node scripts/exigir-database-url.mjs && node --test --test-concurrency=1 dist/pruebas/integracion/*.test.js",
     "test:integration:cache": "npm run build && node scripts/exigir-database-url.mjs && node --test --test-concurrency=1 dist/pruebas/integracion-cache/*.test.js",
+    "test:integration:replica": "npm run build && node scripts/exigir-database-url.mjs && node --test --test-concurrency=1 dist/pruebas/integracion-replica/*.test.js",
     "api": "node dist/api/main.js",
     "crear-jass": "node dist/api/cli.js crear-jass",
     "crear-plataforma": "node dist/api/cli.js crear-plataforma",

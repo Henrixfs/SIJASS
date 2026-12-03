@@ -31,6 +31,7 @@
 | ADR-018 | Caché opcional en Redis solo para el listado del padrón, invalidada por una marca de versión en PostgreSQL | DA05 | Aceptada (implementada en el prototipo) |
 | ADR-019 | Respuesta del asistente redactada con Gemini desde NestJS, verificada contra citas (en la consulta documental) y entregada por etapas | DA10, DA11 | Aceptada (etapa 1 en el prototipo; probada con el servicio real con preguntas ficticias) |
 | ADR-020 | Documentos propios de cada JASS como base completa del asistente, sin vectores; el RAG se aplaza | DA05, DA10 | Aceptada (implementada en el prototipo) |
+| ADR-021 | Réplica de lectura de PostgreSQL en streaming para el portal del asociado, con respaldo en la principal | DA04, DA05 | Aceptada (implementada y desplegada en la demo de AWS) |
 
 ## 2. Detalle
 
@@ -183,6 +184,14 @@
 - **Consecuencias:** documentos reales salen del Perú hacia Google en cada consulta; la detección de datos personales es por patrones y no reconoce nombres; en el nivel gratuito Google puede usar y revisar lo enviado, así que antes de usuarios reales se exige facturación activa. El costo y la demora crecen con la biblioteca; el RAG vuelve cuando no quepa. Los PDF escaneados no se leen.
 - **Cómo retirarla:** eliminar los documentos devuelve el corpus de ejemplo; revertir la migración `0008` borra los textos cargados.
 - **Revisión (2026-11-30, `s2f`):** el asistente pasa a conversar (`POST /v1/asistente/conversacion`) y, a pedido del usuario, **razona y aconseja** sobre los documentos. En la conversación **se retira la verificación frase por frase** de ADR-019 (que sigue en `/v1/asistente/consultas`): la fidelidad depende de la instrucción al modelo, se rotula como IA y se muestran las páginas consultadas, así que puede afirmar algo que los documentos no dicen. Se mantiene el rechazo de pedidos de dosis y se retiran de la respuesta las oraciones que dosifiquen. Los últimos turnos viajan al proveedor con los datos identificables ocultos y no se guardan.
+
+### ADR-021 — Réplica de lectura para el portal del asociado
+
+- **Contexto:** la prueba k6 del 2026-12-03 contra la demo de AWS (2.000 usuarios del portal) dio 0,01 % de fallos pero p95 de 6,6 s; el rendimiento se estancó en unas 450 solicitudes por segundo y la máquina con la API y la única base llegó al 70 % de CPU (91 % de pico) mientras la otra se quedó en 26 %. Todas las lecturas y escrituras pasaban por una sola instancia de PostgreSQL con un pool fijo de 10 conexiones por API.
+- **Decisión:** una **réplica física en streaming** (espera activa) de PostgreSQL, opcional con `DATABASE_URL_LECTURA`. Solo el **portal del asociado** (saldo, cuotas y pagos) lee de ella, en transacciones `READ ONLY` con la misma seguridad por filas. Si la réplica no responde, la lectura se repite en la principal y la réplica se omite 15 s. El tamaño de los pools pasa a configurarse con `DB_POOL_MAX`. En la demo, la réplica vive en la máquina B, con un usuario solo de replicación, una ranura de replicación con tope de 1 GB de WAL y acceso solo por la red privada.
+- **Alternativas:** replicación lógica (descartada: no copia roles, políticas ni esquema); RDS con réplica (descartada para la demo: costo y migrar la base antes de la exposición; es el camino natural para producción); PgBouncer (no hace falta con dos API y pools de 20); leer de la réplica también la autorización o el personal (descartado: una cuenta desactivada debe rechazarse al instante y quien cobra debe ver el saldo nuevo).
+- **Consecuencias:** la réplica es asíncrona: un pago puede tardar milisegundos en verse en el portal. No hay conmutación automática: si cae la principal, las escrituras fallan como antes. La autorización de cada solicitud sigue cargando la principal. Más conexiones abiertas (2 API × 2 pools × `DB_POOL_MAX`).
+- **Cómo retirarla:** quitar `DATABASE_URL_LECTURA` de cada API (sin pérdida de datos) y, en la demo, eliminar el contenedor `sijass-db-replica` de la máquina B y la ranura `sijass_b` de la principal (`SELECT pg_drop_replication_slot('sijass_b')`), para que no retenga WAL.
 
 ## 3. Mantenimiento del registro
 

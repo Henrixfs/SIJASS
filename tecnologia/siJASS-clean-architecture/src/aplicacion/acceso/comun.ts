@@ -28,6 +28,17 @@ export interface DependenciasAcceso {
   readonly extractor: ExtractorTexto;
   /** Caché opcional del listado del padrón (s2c); sin ella el listado se calcula siempre. */
   readonly cache?: CacheTexto;
+  /**
+   * Réplica de lectura opcional (s3a, ADR-021): solo para lecturas que toleran unos milisegundos
+   * de retraso (el portal del asociado). La autorización, el personal y toda escritura usan
+   * `unidadDeTrabajo`.
+   */
+  readonly unidadDeLectura?: UnidadDeTrabajoAcceso;
+}
+
+/** La unidad de las lecturas que pueden ir a la réplica; sin réplica, la principal. */
+export function paraLeer(d: Pick<DependenciasAcceso, 'unidadDeTrabajo' | 'unidadDeLectura'>): UnidadDeTrabajoAcceso {
+  return d.unidadDeLectura ?? d.unidadDeTrabajo;
 }
 
 /** Origen de los eventos de auditoría de este contexto. */

@@ -10,13 +10,14 @@ import { TokensHs256 } from '../infraestructura/seguridad/tokens-hs256.js';
 import { GeneradorClavesAleatorio, palabrasDeClaveDeEntorno } from '../infraestructura/seguridad/generador-claves.js';
 import { LimitadorDeIntentosMemoria } from '../infraestructura/limitador-memoria.js';
 import { conectarCacheRedis, type CacheRedis } from '../infraestructura/cache-redis.js';
+import { UnidadDeLecturaConRespaldo } from '../infraestructura/lectura-con-respaldo.js';
 import { GeneradorIdsAleatorio, RelojSistema } from '../infraestructura/sistema.js';
 import type { ProveedorLLM } from '../aplicacion/asistente.js';
 import { motivoSinRedaccion, type MotivoSinRedaccion } from '../dominio/asistente/contexto.js';
 import type { Corpus } from '../dominio/asistente/corpus.js';
 import { ProveedorGemini } from '../infraestructura/proveedor-gemini.js';
 import { ExtractorPdf } from '../infraestructura/extractor-pdf.js';
-import type { ConfiguracionApi, ConfiguracionLlm } from './config.js';
+import { TAMANO_POOL_POR_DEFECTO, type ConfiguracionApi, type ConfiguracionLlm } from './config.js';
 
 const MOTIVOS: Record<MotivoSinRedaccion, string> = {
   'documentos-aprobados': 'solo se admite con documentos de EJEMPLO y el corpus tiene documentos aprobados',
@@ -35,8 +36,13 @@ export function crearProveedor(llm: ConfiguracionLlm | undefined, corpus: Corpus
   return new ProveedorGemini({ clave: llm.clave, modelo: llm.modelo, maxDiario: llm.maxDiario, registrar });
 }
 
+/** Tiempo máximo para conectar con la réplica antes de leer de la principal (s3a, design.md D5). */
+const CONEXION_REPLICA_MS = 2000;
+
 export interface Composicion {
   readonly pool: pg.Pool;
+  /** Solo si se configuró `DATABASE_URL_LECTURA`; hay que cerrarlo al apagar. */
+  readonly poolLectura: pg.Pool | undefined;
   readonly casos: Casos;
   readonly dependencias: DependenciasAcceso;
   /** Solo si se configuró `REDIS_URL`; hay que cerrarla al apagar. */
@@ -44,11 +50,24 @@ export interface Composicion {
 }
 
 /** Composición de producción: PostgreSQL, `scrypt` con parámetros de producción y reloj real. */
-export function componer(config: Pick<ConfiguracionApi, 'databaseUrl' | 'jwtSecret'> & { corpusDir?: string; redisUrl?: string; llm?: ConfiguracionLlm }, tamanoPool = 10): Composicion {
+export function componer(
+  config: Pick<ConfiguracionApi, 'databaseUrl' | 'jwtSecret'> & { corpusDir?: string; redisUrl?: string; llm?: ConfiguracionLlm; databaseUrlLectura?: string; tamanoPool?: number },
+  tamanoPool = config.tamanoPool ?? TAMANO_POOL_POR_DEFECTO,
+  registrar: (mensaje: string) => void = console.warn,
+): Composicion {
   const pool = new pg.Pool({ connectionString: config.databaseUrl, max: tamanoPool });
+  const principal = new UnidadDeTrabajoAccesoPostgres(pool);
+  const poolLectura =
+    config.databaseUrlLectura === undefined ? undefined : new pg.Pool({ connectionString: config.databaseUrlLectura, max: tamanoPool, connectionTimeoutMillis: CONEXION_REPLICA_MS });
+  // Un cliente inactivo que se corta (réplica reiniciada) no debe tumbar el proceso.
+  poolLectura?.on('error', () => undefined);
+  const unidadDeLectura =
+    poolLectura === undefined ? undefined : new UnidadDeLecturaConRespaldo(new UnidadDeTrabajoAccesoPostgres(poolLectura, undefined, { soloLectura: true }), principal, { registrar });
+  if (poolLectura) registrar(`Base de datos: lecturas del portal en la réplica, con respaldo en la principal (pools de ${tamanoPool} conexiones).`);
   const cache = config.redisUrl === undefined ? undefined : conectarCacheRedis(config.redisUrl);
   const dependencias: DependenciasAcceso = {
-    unidadDeTrabajo: new UnidadDeTrabajoAccesoPostgres(pool),
+    unidadDeTrabajo: principal,
+    unidadDeLectura,
     reloj: new RelojSistema(),
     ids: new GeneradorIdsAleatorio(),
     contrasenas: new ContrasenasScrypt(),
@@ -59,5 +78,5 @@ export function componer(config: Pick<ConfiguracionApi, 'databaseUrl' | 'jwtSecr
     cache,
   };
   const corpus = cargarCorpus(config.corpusDir ?? fileURLToPath(DIRECTORIO_CORPUS_EJEMPLO));
-  return { pool, cache, dependencias, casos: construirCasos(dependencias, new UnidadDeTrabajoPostgres(pool), corpus, crearProveedor(config.llm, corpus)) };
+  return { pool, poolLectura, cache, dependencias, casos: construirCasos(dependencias, new UnidadDeTrabajoPostgres(pool), corpus, crearProveedor(config.llm, corpus)) };
 }

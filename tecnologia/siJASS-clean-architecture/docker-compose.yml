@@ -43,5 +43,8 @@ services:
       timeout: 3s
       retries: 30
 
+  # Réplica de lectura (s3a, ADR-021): no es un servicio de este archivo porque se crea a partir de
+  # la base en marcha. Véase scripts/replica-lectura.sh y el README.
+
 volumes:
   sijass_pgdata:

@@ -53,6 +53,25 @@ describe('configuración de la API', () => {
       assert.throws(() => leerConfiguracion({ ...base, REDIS_URL }), (e: Error) => /REDIS_URL/.test(e.message) && !e.message.includes('secreta'));
     }
   });
+  test('DATABASE_URL_LECTURA es opcional; si está, debe ser postgres:// o postgresql:// y el error no la repite (s3a)', () => {
+    const base = { JWT_SECRET: SECRETO, DATABASE_URL: 'x' };
+    assert.equal(leerConfiguracion(base).databaseUrlLectura, undefined);
+    assert.equal(leerConfiguracion({ ...base, DATABASE_URL_LECTURA: '  ' }).databaseUrlLectura, undefined);
+    assert.equal(leerConfiguracion({ ...base, DATABASE_URL_LECTURA: ' postgres://u:c@10.0.0.2:5432/sijass ' }).databaseUrlLectura, 'postgres://u:c@10.0.0.2:5432/sijass');
+    assert.equal(leerConfiguracion({ ...base, DATABASE_URL_LECTURA: 'postgresql://replica/sijass' }).databaseUrlLectura, 'postgresql://replica/sijass');
+    for (const DATABASE_URL_LECTURA of ['mysql://u:secreta@replica/x', 'secreta', 'http://u:secreta@replica']) {
+      assert.throws(() => leerConfiguracion({ ...base, DATABASE_URL_LECTURA }), (e: Error) => /DATABASE_URL_LECTURA/.test(e.message) && !e.message.includes('secreta'));
+    }
+  });
+  test('DB_POOL_MAX: por defecto 10; entero de 1 a 200 (s3a)', () => {
+    const base = { JWT_SECRET: SECRETO, DATABASE_URL: 'x' };
+    assert.equal(leerConfiguracion(base).tamanoPool, 10);
+    assert.equal(leerConfiguracion({ ...base, DB_POOL_MAX: ' ' }).tamanoPool, 10);
+    assert.equal(leerConfiguracion({ ...base, DB_POOL_MAX: '1' }).tamanoPool, 1);
+    assert.equal(leerConfiguracion({ ...base, DB_POOL_MAX: '20' }).tamanoPool, 20);
+    assert.equal(leerConfiguracion({ ...base, DB_POOL_MAX: '200' }).tamanoPool, 200);
+    for (const DB_POOL_MAX of ['0', '201', '-5', '2.5', 'diez']) assert.throws(() => leerConfiguracion({ ...base, DB_POOL_MAX }), /DB_POOL_MAX/);
+  });
   test('CORS_ORIGIN y WEB_DIR son opcionales y se normalizan', () => {
     const c = leerConfiguracion({ JWT_SECRET: SECRETO, DATABASE_URL: 'x', CORS_ORIGIN: ' http://a.pe , ,http://b.pe', WEB_DIR: ' /web ' });
     assert.deepEqual(c.origenesPermitidos, ['http://a.pe', 'http://b.pe']);
