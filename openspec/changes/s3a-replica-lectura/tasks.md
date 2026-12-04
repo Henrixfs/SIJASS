@@ -19,8 +19,8 @@
 ## 4. Evidencia
 
 - [ ] 4.1 Lint, compilación, unitarias con cobertura e integración completa.
-- [ ] 4.2 Repetir la prueba k6 de 2.000 usuarios del portal y comparar con la línea base del 2026-12-03 (p95, rendimiento, CPU de A y B).
-- [ ] 4.3 ADR-021, análisis de BD, matriz de cumplimiento (C08, C09, C13) y guía de despliegue; verificador documental y `openspec validate s3a-replica-lectura --strict`.
+- [x] 4.2 Repetir la prueba k6 de 2.000 usuarios del portal y comparar con la línea base del 2026-12-03 (p95, rendimiento, CPU de A y B).
+- [x] 4.3 ADR-021, análisis de BD, matriz de cumplimiento (C08, C09, C13) y guía de despliegue; verificador documental y `openspec validate s3a-replica-lectura --strict`.
 
 ## Workflow follow-up
 
@@ -37,3 +37,9 @@
 - Copia previa de la base: `/var/backups/sijass/antes-replica-20261203T1817Z.dump` en la máquina A (21 tablas con datos).
 - Réplica `sijass-db-replica` en la máquina B, en streaming desde la A (`pg_stat_replication`: `streaming`, `async`, retraso de 2 ms); ranura `sijass_b` con tope de 1 GB.
 - Las dos API alcanzan la réplica por la red privada con su usuario (`pg_is_in_recovery() = t`); `DATABASE_URL_LECTURA` y `DB_POOL_MAX=20` en `/etc/sijass/api.env` de ambas. Surte efecto con la primera versión desplegada que incluya este cambio.
+
+## Evidencia de CI y medición (2026-12-03)
+
+- [PR #24](https://github.com/Henrixfs/SIJASS/pull/24), commit `f0a9b02`: 14 comprobaciones en verde; en el job de integración, 493 de 493, 4 con Redis y **5 de 5 contra una réplica real** creada con `scripts/replica-lectura.sh`.
+- Fusión `a0ab9b2`; el CI de `main` (ejecución 47229072551) desplegó en las dos máquinas, que arrancan con «lecturas del portal en la réplica» y pools de 20.
+- k6, 2.000 usuarios del portal: solicitudes por segundo 391 → 702; p95 de lecturas 6,6 → 2,9 s; mediana 1,13 → 0,43 s; fallos 0,01 % en ambas; CPU de B 26 → 50 % (picos de ~95 % en las dos). Detalle en `docs/07-evaluacion-final/analisis-bd-y-cache.md` §9.
