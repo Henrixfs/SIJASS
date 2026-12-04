@@ -112,7 +112,32 @@ Resultado completo en [`carga/`](carga/) (archivo `local-2026-11-26-02-17-32.jso
 
 El rendimiento se estancó en unas 450 solicitudes por segundo desde los 1.000 usuarios y la demora se produjo dentro de las máquinas. La B estaba ociosa porque sus consultas también iban a la base de la A.
 
-**Cambio.** El portal lee de una réplica en la máquina B; las escrituras, la autorización y el personal siguen en la A; pools de 20 conexiones (`DB_POOL_MAX=20`). Diseño completo en `openspec/changes/s3a-replica-lectura/`.
+**Cambio.** El portal lee de una réplica en la máquina B; las escrituras, la autorización y el personal siguen en la A; pools de 20 conexiones (`DB_POOL_MAX=20`). Diseño completo en `openspec/changes/s3a-replica-lectura/`. Desplegado el 2026-12-03 ([PR #24](https://github.com/Henrixfs/SIJASS/pull/24), versión `a0ab9b2`).
+
+**Después (2026-12-03, mismo guion, mismas cuentas, mismos escalones).** Resultados en `resultados-carga/20261203-190048-portal-2000u/` (fuera del repositorio).
+
+| Medida (2.000 usuarios, prueba completa) | Antes | Después | Cambio |
+|---|---|---|---|
+| Solicitudes atendidas | 109.253 | **193.953** | +78 % |
+| Solicitudes por segundo (promedio) | 391 | **702** | +80 % |
+| Rendimiento máximo (balanceador, por minuto) | ~28.000 (~465/s) | **~55.600 (~926/s)** | ×2 |
+| Fallos | 0,01 % | 0,01 % | igual |
+| Mediana de las lecturas | 1,13 s | **0,43 s** | −62 % |
+| p95 de las lecturas | 6,6 s | **2,9 s** | −56 % |
+| p95 del ingreso | 9,1 s | 7,2 s | −21 % |
+| CPU de A, promedio de 5 min (pico) | 70 % (91 %) | 55 % (95 %) | |
+| CPU de B, promedio de 5 min (pico) | 26 % (34 %) | **50 % (94 %)** | la B ya trabaja |
+
+| Escalón (p95 medido por el balanceador, por minuto) | Antes | Después |
+|---|---|---|
+| ~500 usuarios | 0,75 s | **0,51 s** |
+| ~1.000 usuarios | 2,9 s | **1,3 s** |
+| ~1.500 usuarios | 4,4 s | **2,3 s** |
+| ~2.000 usuarios | 6,6 s | 6,0 s |
+
+- **Lectura:** la réplica duplicó lo que el sistema atiende y repartió la carga entre las dos máquinas; con el doble de solicitudes, la espera típica bajó a menos de la mitad. Hasta unos 500 usuarios simultáneos la meta de 800 ms se cumple; con 2.000 no.
+- **Nuevo límite:** con 2.000 usuarios las **dos** máquinas llegan a picos de ~95 % de CPU. El cuello ya no es la base sino el cómputo de las API (incluido `scrypt` en cada ingreso). El siguiente paso es añadir réplicas de la API (escalamiento horizontal), no más bases.
+- **Límites de la medición:** una corrida por escenario; k6 desde una PC en el Perú (la red añade unos 150 ms); la CPU de EC2 es promedio de 5 minutos con monitoreo básico; los minutos del balanceador no coinciden exactamente con los escalones (las dos corridas empezaron en segundos distintos del minuto).
 
 ## Flags
 
