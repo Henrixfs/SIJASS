@@ -256,12 +256,12 @@ Réplica de lectura de PostgreSQL para el portal del asociado (`s3a-replica-lect
 
 ## 3.14. Aporte de s3b
 
-Portal eficiente (`s3b-portal-eficiente`): una visita al portal en una solicitud, contexto de seguridad por filas en una sentencia, autorización en una consulta y tiempos de conexión compatibles con el balanceador. Evidencia **local**; la medición en AWS está pendiente.
+Portal eficiente (`s3b-portal-eficiente`): una visita al portal en una solicitud, contexto de seguridad por filas en una sentencia, autorización en una consulta y tiempos de conexión compatibles con el balanceador. Evidencia de **CI** ([PR #26](https://github.com/Henrixfs/SIJASS/pull/26)) y **medición en la demo de AWS** el 2026-12-07 con el mismo guion de 2.000 usuarios: 419 visitas por segundo (antes 231), p95 de 1,85 s (antes 2,9 s), fallos 0,001 % y CPU máxima ~65 % (antes ~95 %).
 
 | Criterio | Aporte | Evidencia | Pendiente visible |
 |---|---|---|---|
-| Criterio C09 | Menos sentencias por solicitud (≈48 → ≈8 por visita al portal; 3 → 1 para el contexto por filas y para la autorización) | [Análisis §10](analisis-bd-y-cache.md#10-portal-eficiente-s3b), pruebas de integración y de contrato | Medir en AWS con 2.000 usuarios |
-| Criterio C13 | El guion k6 del portal pide lo mismo que la interfaz (`portal/resumen`) | [`portal.js`](../../tecnologia/carga/portal.js) | Comparar por visitas por segundo con §3.13 |
+| Criterio C09 | Menos sentencias por solicitud (≈48 → ≈8 por visita al portal; 3 → 1 para el contexto por filas y para la autorización) | [Análisis §10](analisis-bd-y-cache.md#10-portal-eficiente-s3b), pruebas de integración y de contrato | p95 de 1,85 s con 2.000 usuarios: la meta de 800 ms se cumple en el servidor hasta ~1.000 |
+| Criterio C13 | El guion k6 del portal pide lo mismo que la interfaz (`portal/resumen`) | [`portal.js`](../../tecnologia/carga/portal.js) | Una sola corrida; sin CPU por contenedor |
 
 ## 4. Brechas y decisiones abiertas
 

@@ -149,4 +149,36 @@ describe('caché del padrón con Redis', () => {
     assert.equal(await saldoA1(), 1000);
     assert.equal(calculos - despues, 1);
   });
+
+  // Portal del asociado (s3c-cache-portal): misma marca de versión, una entrada por asociado.
+  const clavesPortalDe = (jassId: string, asociadoId: string) => directo.keys(`sijass:portal:*:${jassId}:${asociadoId}:*`);
+  async function portalA1(): Promise<{ saldoCentimos: number; asociado: { nombre: string; estado: string } }> {
+    const r = await m.api.peticion('GET', '/v1/portal/resumen', { token: m.token.asociadoA1 });
+    assert.equal(r.estado, 200, r.texto);
+    return r.cuerpo;
+  }
+
+  test('el portal guarda una entrada de 10 minutos por asociado y la reutiliza', async () => {
+    const primera = await portalA1();
+    const claves = await clavesPortalDe(m.esc.jassA, m.esc.asociadoA1.id);
+    assert.equal(claves.length, 1);
+    const vence = await directo.ttl(claves[0]);
+    assert.ok(vence > 540 && vence <= 600, `vence en ${vence} s`);
+    // Lo guardado es el estado de cuenta respondido (la API no expone id ni documento del asociado).
+    const guardado = JSON.parse((await directo.get(claves[0]))!);
+    assert.equal(guardado.asociado.id, m.esc.asociadoA1.id);
+    const { asociado, ...resto } = guardado;
+    assert.deepEqual({ asociado: { nombre: asociado.nombre, estado: asociado.estado }, ...resto }, primera);
+    assert.deepEqual(await portalA1(), primera);
+    const a2 = await m.api.peticion('GET', '/v1/portal/resumen', { token: m.token.asociadoA2 });
+    assert.equal(a2.estado, 200, a2.texto);
+    assert.notEqual(a2.cuerpo.asociado.nombre, primera.asociado.nombre, 'cada asociado recibe lo suyo');
+    assert.equal((await clavesPortalDe(m.esc.jassA, m.esc.asociadoA2.id)).length, 1);
+  });
+
+  test('un pago se ve en el portal en la visita siguiente', async () => {
+    const antes = (await portalA1()).saldoCentimos;
+    await pagar(100);
+    assert.equal((await portalA1()).saldoCentimos, antes - 100);
+  });
 });

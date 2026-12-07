@@ -21,6 +21,7 @@ import { esDni } from '../../dominio/documento.js';
 import { ErrorDatoInvalido } from '../../dominio/errores.js';
 import { aplicarClaveTemporal, auditar, enJass, paraLeer, prepararClaveTemporal, recursoAjeno, type DependenciasAcceso } from '../acceso/comun.js';
 import { ListadoEnCache } from './listado-en-cache.js';
+import { PortalEnCache } from './portal-en-cache.js';
 
 /** Estado del acceso de un asociado, sin exponer datos de su cuenta. */
 export type EstadoAcceso = 'sin-acceso' | 'activo' | 'inactivo';
@@ -273,7 +274,11 @@ export class ConsultarEstadoDeCuenta {
 
 /** Portal del asociado: la identidad sale de la membresía, nunca de un parámetro (spec `portal-asociado`). */
 export class ConsultarPortal {
-  constructor(private readonly d: DependenciasAcceso) {}
+  private readonly enCache: PortalEnCache | undefined;
+
+  constructor(private readonly d: DependenciasAcceso) {
+    this.enCache = d.cache === undefined ? undefined : new PortalEnCache(d.cache);
+  }
 
   async ejecutar(actor: ContextoAcceso): Promise<EstadoDeCuenta> {
     exigirPermiso(actor, 'portal.consultar');
@@ -281,11 +286,19 @@ export class ConsultarPortal {
     const asociadoId = actor.asociadoId;
     const ahora = this.d.reloj.ahora();
     // Solo lectura y sin escrituras propias que releer: puede ir a la réplica (s3a, ADR-021).
-    return paraLeer(this.d).ejecutar(async (r) => {
-      const asociado = await r.asociados.buscar(actor.jassId, asociadoId);
-      if (!asociado) throw recursoAjeno();
-      return armarEstadoDeCuenta(r, actor.jassId, asociado, ahora);
-    }, { jassId: actor.jassId });
+    const lectura = paraLeer(this.d);
+    const contexto = { jassId: actor.jassId };
+    const calcular = () =>
+      lectura.ejecutar(async (r) => {
+        const asociado = await r.asociados.buscar(actor.jassId, asociadoId);
+        if (!asociado) throw recursoAjeno();
+        return armarEstadoDeCuenta(r, actor.jassId, asociado, ahora);
+      }, contexto);
+    if (this.enCache === undefined) return calcular();
+    // Primero la marca y después los datos, en la misma unidad de lectura (s3c, design.md D1–D2).
+    const marca = await lectura.ejecutar((r) => r.asociados.versionPadron(actor.jassId), contexto);
+    if (marca === undefined) return calcular();
+    return this.enCache.obtener({ jassId: actor.jassId, asociadoId, periodo: periodoActual(ahora), marca }, calcular);
   }
 }
 
