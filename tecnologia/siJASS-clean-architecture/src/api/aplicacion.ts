@@ -55,7 +55,12 @@ export function ajustarTiemposDeConexion(servidor: { keepAliveTimeout: number; h
  * Los casos de uso llegan ya construidos: el dominio y la aplicación no conocen a Nest.
  */
 export async function crearAplicacion(opciones: OpcionesAplicacion): Promise<INestApplication> {
-  const app = await NestFactory.create<NestExpressApplication>(ModuloApi.con(opciones.casos), { logger: ['error', 'warn'], bodyParser: true });
+  const app = await NestFactory.create<NestExpressApplication>(ModuloApi.con(opciones.casos), {
+    logger: ['error', 'warn'],
+    bodyParser: true,
+    // Con conexiones ociosas de 65 s, `close()` esperaría a que expiren: al cerrar se cortan.
+    forceCloseConnections: true,
+  });
   app.disable('x-powered-by');
   ajustarTiemposDeConexion(app.getHttpServer());
   if (opciones.confiarEnProxy === true) app.set('trust proxy', 1);
