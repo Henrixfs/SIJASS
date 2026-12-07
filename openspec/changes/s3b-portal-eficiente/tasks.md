@@ -13,6 +13,6 @@
 
 ## 3. Evidencia
 
-- [ ] 3.1 Lint, compilación, unitarias con cobertura, integración, interfaz y E2E.
-- [ ] 3.2 Guion k6 del portal con el resumen (hecho); medir 2.000 usuarios en AWS con CPU por contenedor y comparar con la línea base.
-- [ ] 3.3 Análisis de BD, matriz y validación OpenSpec.
+- [x] 3.1 Lint, compilación, unitarias con cobertura, integración, interfaz y E2E.
+- [x] 3.2 Guion k6 del portal con el resumen; medir 2.000 usuarios en AWS con CPU por contenedor y comparar con la línea base. (2026-12-07: 419 visitas/s, p95 1,85 s, 0,001 % fallos; CPU por máquina en promedios de 5 min, no por contenedor: ver análisis §10.)
+- [x] 3.3 Análisis de BD, matriz y validación OpenSpec.

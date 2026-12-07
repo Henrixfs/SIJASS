@@ -53,7 +53,7 @@ El listado del padrón calculaba el saldo de cada asociado con dos consultas por
 | Archivos estáticos de la interfaz | `/assets/*` con hash: `public, max-age=31536000, immutable` y `ETag` (304); `index.html`: `no-cache` | **Implementado y probado** (`s1e`) |
 | Datos de referencia | `GET /v1/mediciones/catalogo` (métodos y unidad, iguales para todos): `private, max-age=300` con `ETag` | **Implementado y probado** (Sprint 2): el encabezado se fija tras autorizar, así que un 401 o un 403 siguen en `no-store`; `Vary: Authorization` |
 | Respuestas con datos de personas | Saldos, cuotas, pagos, padrón, equipo: `Cache-Control: no-store` | **Decisión deliberada**: son datos personales y financieros; no deben quedar en el disco de un teléfono compartido |
-| Caché de servidor (Redis) | Solo el listado del padrón, con `REDIS_URL` | **Opcional, implementada y medida en local** (`s2c`, ADR-018; §8) |
+| Caché de servidor (Redis) | Listado del padrón y estado de cuenta del portal, con `REDIS_URL` | **Opcional, implementada y medida en local** (`s2c`, ADR-018; §8); portal en `s3c` (ADR-022; §11) |
 
 **Por qué no había caché de datos en el servidor (Sprint 2).** ADR-018 resuelve los puntos 2 y 3 solo para el padrón; el 1 sigue vigente:
 1. La autorización lee la membresía **en cada solicitud** para que una desactivación o un restablecimiento de clave surtan efecto al instante (especificación `acceso-por-documento`). Una caché de esa lectura lo rompería.
@@ -154,7 +154,40 @@ El rendimiento se estancó en unas 450 solicitudes por segundo desde los 1.000 u
 
 **Pruebas (local).** Compilación y lint; 701 pruebas unitarias; 494 de integración contra PostgreSQL 16 (incluidas las de aislamiento por filas y una nueva de autorización: cuenta desactivada, plataforma, JASS suspendida); 5 contra una réplica real y 4 con Redis; 183 de la interfaz.
 
-**Medición en AWS:** pendiente. El guion k6 del portal ahora pide `resumen`, como la interfaz, así que una visita es 1 solicitud en lugar de 3: para comparar con §9 se usan visitas por segundo (iteraciones) y el p95 de la lectura, no las solicitudes por segundo.
+**Medición en AWS (2026-12-07, versión `58f7206`).** Mismo guion y escalones que §9 (500, 1.000, 1.500 y 2.000 usuarios, 60 s cada uno, cuentas propias, pausas de 1 a 3 s); cada visita al portal es ahora una solicitud `resumen`, como en la interfaz. Resultados en `resultados-carga/20261207-163814-portal-2000u/` (fuera del repositorio). Una visita trae lo mismo que antes las tres lecturas, por eso se comparan visitas y no solicitudes.
+
+| Medida (2.000 usuarios, prueba completa) | Sin réplica (§9) | Con réplica (§9) | **Con s3b** |
+|---|---|---|---|
+| Visitas al portal atendidas | 35.752 | 63.982 | **112.622** |
+| Visitas por segundo (promedio) | 128 | 231 | **419** (×1,8) |
+| Fallos | 0,01 % | 0,01 % | **0,001 %** (1 de 114.622) |
+| Mediana de la lectura | 1,13 s | 0,43 s | **0,27 s** |
+| p95 de la lectura | 6,6 s | 2,9 s | **1,85 s** |
+| p99 de la lectura | 10,2 s | 6,8 s | **4,1 s** |
+| p95 del ingreso | 9,1 s | 7,2 s | **2,0 s** |
+| CPU de A, promedio de 5 min (máximo) | 70 % (91 %) | 55 % (95 %) | **46 % (65 %)** |
+| CPU de B, promedio de 5 min (máximo) | 26 % (34 %) | 50 % (94 %) | **44 % (63 %)** |
+
+| Minuto (balanceador) | Solicitudes | p95 de respuesta del servidor |
+|---|---|---|
+| Primer escalón (~500 usuarios, parcial) | 3.474 | 0,46 s |
+| ~500 → 1.000 usuarios | 15.963 | 0,67 s |
+| ~1.000 → 1.500 usuarios | 27.096 | 1,03 s |
+| ~1.500 → 2.000 usuarios | 36.493 | 1,70 s |
+
+- **Lectura:** con el mismo equipo, el sistema atiende 1,8 veces más visitas que con la réplica sola (3,3 veces más que sin ella), con menos de la mitad de espera en el ingreso y sin 502 (cero errores 5XX del balanceador). Las dos máquinas ya no se saturan: el pico de CPU bajó de ~95 % a ~65 %, así que queda margen.
+- **Meta de 800 ms:** el p95 completo (1,85 s) aún la supera; según el balanceador, el servidor responde por debajo de 0,8 s hasta ~1.000 usuarios simultáneos (antes ~500). El resto de la espera es red (k6 desde el Perú hacia São Paulo, ~150 ms) y la cola en los minutos de 2.000.
+- **Límites:** una sola corrida; CPU de EC2 en promedios de 5 minutos (monitoreo básico); no se midió la CPU por contenedor; los minutos del balanceador no coinciden exactamente con los escalones y el último minuto de CloudWatch quedó incompleto, por eso no se cita.
+
+## 11. Caché del portal y ElastiCache (s3c, ADR-022)
+
+**Cambio.** El estado de cuenta del portal se reutiliza desde Redis con la misma marca de versión que el listado del padrón (§8): la clave lleva la JASS, el asociado, el mes y la marca, que PostgreSQL cambia con cualquier pago, reversa, cuota, alta o baja. Una visita con caché hace la autorización (igual que antes), una consulta pequeña para la marca y una lectura de Redis, en lugar de armar el estado de cuenta (~8 sentencias). La autorización sigue sin caché.
+
+**Pruebas (local).** 9 pruebas nuevas en memoria (reutilización, visitas simultáneas, pago y reversa, cuotas nuevas, baja, cambio de mes, aislamiento por asociado, permiso, entrada dañada o ajena, caché caída) y 2 con PostgreSQL y Redis reales (entrada de 10 minutos por asociado y pago visible en la visita siguiente). Dos mutaciones del código (clave sin marca y sin comprobar el asociado) hacen fallar las pruebas.
+
+**Advertencia sobre la medición.** En la prueba k6 cada usuario recarga su portal cada 1–3 s y nadie escribe, así que casi todas las visitas salen de Redis. Una familia real entra pocas veces al mes y cualquier cobro en su JASS vuelve a calcular el portal: en uso real la tasa de aciertos será baja. La cifra de AWS mide el techo de la caché, no el beneficio esperado en un piloto.
+
+**Medición en AWS:** pendiente (ElastiCache por crear).
 
 ## Flags
 

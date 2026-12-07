@@ -27,7 +27,9 @@ Sin cambios visibles en la interfaz, sin migraciones, sin tocar los parámetros 
 
 ### Modified Capabilities
 
-Ninguna: `portal-asociado`, `acceso-por-perfiles` y `aislamiento-multi-jass` conservan sus requisitos.
+- `pruebas-de-carga`: el escenario del portal consulta `portal/resumen`, como la interfaz.
+
+`portal-asociado`, `acceso-por-perfiles` y `aislamiento-multi-jass` conservan sus requisitos.
 
 ## Impact
 
