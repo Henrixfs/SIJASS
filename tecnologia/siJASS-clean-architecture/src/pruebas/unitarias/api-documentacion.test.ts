@@ -1,6 +1,7 @@
 /** Documentación interactiva de la API (Swagger UI en `/docs`), servida sin dependencias externas. */
 import type { INestApplication } from '@nestjs/common';
 import { strict as assert } from 'node:assert';
+import { connect } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, test } from '../marco.js';
 import { crearAplicacion } from '../../api/aplicacion.js';
@@ -8,7 +9,8 @@ import { leerConfiguracion } from '../../api/config.js';
 import { UnidadDeTrabajoAccesoMemoria } from '../../infraestructura/memoria-acceso.js';
 import { crearEntorno } from '../entorno-acceso.js';
 
-const CONTRATO = fileURLToPath(new URL('../../../../../docs/api/openapi.yaml', import.meta.url));
+const CRLF = String.fromCharCode(13, 10);
+const CONTRATO =fileURLToPath(new URL('../../../../../docs/api/openapi.yaml', import.meta.url));
 
 async function iniciar(archivoOpenapi: string | undefined): Promise<{ app: INestApplication; url: string }> {
   const entorno = crearEntorno(new UnidadDeTrabajoAccesoMemoria());
@@ -29,6 +31,27 @@ describe('documentación de la API en /docs', () => {
   after(async () => {
     await con.app.close();
     await sin.app.close();
+  });
+
+  test('el servidor espera más que el balanceador antes de cerrar una conexión ociosa (s3b)', () => {
+    const servidor = con.app.getHttpServer() as { keepAliveTimeout: number; headersTimeout: number };
+    assert.equal(servidor.keepAliveTimeout, 65_000);
+    assert.equal(servidor.headersTimeout, 66_000);
+    assert.ok(servidor.headersTimeout > servidor.keepAliveTimeout);
+  });
+
+  test('cerrar la aplicación no espera a una conexión abierta (con tiempos de 65 s esperaría)', async () => {
+    const propia = await iniciar(undefined);
+    // Una conexión a medio enviar no está ociosa: sin cortarla, `close()` esperaría hasta `headersTimeout`.
+    const socket = connect(Number(new URL(propia.url).port), '127.0.0.1');
+    socket.on('error', () => undefined);
+    await new Promise<void>((listo) => socket.once('connect', () => listo()));
+    socket.write('GET /v1/salud HTTP/1.1' + CRLF + 'Host: x' + CRLF);
+    await new Promise((listo) => setTimeout(listo, 100));
+    const inicio = Date.now();
+    await propia.app.close();
+    assert.ok(Date.now() - inicio < 5_000, `close() tardó ${Date.now() - inicio} ms`);
+    socket.destroy();
   });
 
   test('la página carga Swagger UI desde el propio origen, sin sesión y con cabeceras seguras', async () => {

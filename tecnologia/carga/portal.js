@@ -1,6 +1,6 @@
 // Escenario k6 del portal del asociado (s1e, design.md D7). Cada usuario virtual usa su propia
 // cuenta (DNI `9` + `__VU` con 7 dígitos, p. ej. 90000001; desde `s2a` se entra con el DNI), inicia sesión UNA vez y consulta repetidamente su
-// saldo, sus cuotas y sus pagos con tiempo de pensamiento. La carga sube por etapas hasta META_VU.
+// resumen (saldo, cuotas y pagos en una solicitud, como la interfaz desde `s3b`) con tiempo de pensamiento. La carga sube por etapas hasta META_VU.
 //
 //   k6 run -e BASE_URL=http://host:3000 -e CLAVE_CARGA=… -e META_VU=2000 portal.js
 //
@@ -81,7 +81,7 @@ export default function () {
   }
   const etapa = String(etapaActual());
   const cabeceras = { headers: { Authorization: `Bearer ${token}` }, tags: { tipo: 'lectura', etapa } };
-  for (const ruta of ['saldo', 'cuotas', 'pagos']) {
+  for (const ruta of ['resumen']) {
     const r = http.get(`${BASE}/v1/portal/${ruta}`, cabeceras);
     const ok = check(r, { 'estado 200': (x) => x.status === 200 });
     erroresLectura.add(!ok, { etapa });

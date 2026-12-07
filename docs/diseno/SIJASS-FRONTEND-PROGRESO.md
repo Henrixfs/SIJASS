@@ -19,7 +19,7 @@ El trabajo se contrastó con el [handoff de UI/UX](./SIJASS-HANDOFF-UIUX.md), el
 | Cuotas y pagos, `/personal/cuotas`, `/personal/cuotas/{id}`, `/personal/asociados/{id}` | Generación por periodo, consulta de cuenta, alta de pago idempotente, detalle, auditoría de reversa y retorno al historial conservando el pago original. El motivo de reversa es obligatorio y admite hasta 300 caracteres. Tras una reversa se solicitan al servidor los saldos y estados. | `POST /v1/cuotas/generar`, `GET /v1/asociados/{id}/estado-de-cuenta`, `POST /v1/pagos`, `GET /v1/pagos/{id}`, `POST /v1/pagos/{id}/reversa` |
 | Reservorios, `/personal/reservorios` | Catálogo para personal y alta para Consejo. | `GET/POST /v1/reservorios` |
 | Mediciones y campo, `/personal/mediciones`, `/personal/campo` | Historial para personal y captura manual idempotente para Operador. Métodos y unidad del catálogo, toma en hora de Lima y valor registrado según contrato. | `GET /v1/reservorios`, `GET /v1/reservorios/{id}/mediciones`, `GET /v1/mediciones/catalogo`, `POST /v1/mediciones` |
-| Familias, `/portal` | Saldo, cuotas y pagos propios, actualización al volver a la pestaña, historial de cuenta dada de baja y navegación dentro del portal. | `GET /v1/portal/saldo`, `GET /v1/portal/cuotas`, `GET /v1/portal/pagos` |
+| Familias, `/portal` | Saldo, cuotas y pagos propios, actualización al volver a la pestaña, historial de cuenta dada de baja y navegación dentro del portal. | `GET /v1/portal/resumen` (desde `s3b`; antes `saldo`, `cuotas` y `pagos` por separado) |
 | Asistente, `/personal/asistente` | Consulta documental, fuentes, abstención, fuera de alcance y aviso de corpus de ejemplo. | `GET /v1/asistente/documentos`, `POST /v1/asistente/consultas` |
 
 ### Base visual y archivos

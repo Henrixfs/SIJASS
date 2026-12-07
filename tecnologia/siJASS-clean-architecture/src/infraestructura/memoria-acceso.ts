@@ -32,6 +32,7 @@ import type {
   RepositorioReservoriosJass,
   RepositorioSesiones,
   RepositorioUsuarios,
+  DatosAutorizacion,
   RepositoriosAcceso,
   ResultadoCreacionPago,
   UnidadDeTrabajoAcceso,
@@ -180,6 +181,14 @@ class UsuariosMemoria implements RepositorioUsuarios {
   }
   async buscarPorId(id: string): Promise<Usuario | undefined> {
     return this.e.usuarios.get(id);
+  }
+  async buscarParaAutorizar(id: string): Promise<DatosAutorizacion | undefined> {
+    const usuario = this.e.usuarios.get(id);
+    if (!usuario) return undefined;
+    const membresia =
+      usuario.estado === 'activo' ? [...this.e.membresias.values()].find((m) => m.usuarioId === id && m.estado === 'activa') : undefined;
+    const jassSuspendida = membresia?.jassId ? this.e.jass.get(membresia.jassId)?.estado === 'suspendida' : false;
+    return { usuario, membresia, jassSuspendida };
   }
   async buscarPorIdBloqueando(id: string): Promise<Usuario | undefined> {
     return this.buscarPorId(id);

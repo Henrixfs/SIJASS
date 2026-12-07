@@ -18,13 +18,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  *   no tienen salida para este modo, así que no ven ninguna fila.
  */
 export async function aplicarContextoDeFilas(db: Consultable, contexto: ContextoTransaccion | ContextoJass): Promise<void> {
-  await db.query(`SET LOCAL ROLE ${ROL_APLICACION}`);
+  let jassId = '';
+  let sistema = 'on';
   if ('jassId' in contexto) {
     if (!UUID.test(contexto.jassId)) throw new Error('contexto de transacción: la JASS no es un identificador válido');
-    await db.query("SELECT set_config('app.jass_id', $1, true)", [contexto.jassId.toLowerCase()]);
-    await db.query("SELECT set_config('app.sistema', 'off', true)");
-    return;
+    jassId = contexto.jassId.toLowerCase();
+    sistema = 'off';
   }
-  await db.query("SELECT set_config('app.jass_id', '', true)");
-  await db.query("SELECT set_config('app.sistema', 'on', true)");
+  // Una sola sentencia (s3b): `set_config('role', …, true)` equivale a `SET LOCAL ROLE` y las
+  // expresiones se evalúan en orden, así que el efecto es el mismo que las cuatro de antes.
+  await db.query(
+    `SELECT set_config('role', '${ROL_APLICACION}', true), set_config('app.jass_id', $1, true), set_config('app.sistema', $2, true)`,
+    [jassId, sistema],
+  );
 }

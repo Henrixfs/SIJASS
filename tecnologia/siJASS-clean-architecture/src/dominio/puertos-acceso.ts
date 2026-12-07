@@ -61,6 +61,15 @@ export interface CredencialesNuevas {
   readonly debeCambiarContrasena: boolean;
 }
 
+/** Lo que la autorización de cada solicitud necesita, leído de una vez. */
+export interface DatosAutorizacion {
+  readonly usuario: Usuario;
+  /** La membresía activa; solo si la cuenta está activa. */
+  readonly membresia: Membresia | undefined;
+  /** `true` si la JASS de esa membresía está suspendida. */
+  readonly jassSuspendida: boolean;
+}
+
 export interface RepositorioUsuarios {
   /**
    * @throws ErrorConflicto('documento-con-acceso') si ya existe una cuenta con ese documento, en
@@ -70,6 +79,8 @@ export interface RepositorioUsuarios {
   buscarPorDocumento(documento: string): Promise<Usuario | undefined>;
   buscarPorCorreo(correo: string): Promise<Usuario | undefined>;
   buscarPorId(id: string): Promise<Usuario | undefined>;
+  /** Cuenta, membresía activa y estado de su JASS en una sola lectura (`s3b`). */
+  buscarParaAutorizar(id: string): Promise<DatosAutorizacion | undefined>;
   /** Serializa las decisiones de la cuenta hasta el fin de la unidad de trabajo. */
   buscarPorIdBloqueando(id: string): Promise<Usuario | undefined>;
   /** Cambia la contraseña y las banderas, y además reinicia los intentos fallidos y el bloqueo. */

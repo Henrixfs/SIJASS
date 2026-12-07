@@ -17,6 +17,7 @@ import type {
   RepositorioReservoriosJass,
   RepositorioSesiones,
   RepositorioUsuarios,
+  DatosAutorizacion,
   ResultadoCreacionPago,
   ResumenJass,
   UbicacionJass,
@@ -160,6 +161,24 @@ export class UsuariosPostgres implements RepositorioUsuarios {
   async buscarPorCorreo(correo: string): Promise<Usuario | undefined> {
     const { rows } = await this.db.query<FilaUsuario>('SELECT * FROM usuario WHERE correo = $1', [correo]);
     return rows[0] ? aUsuario(rows[0]) : undefined;
+  }
+  async buscarParaAutorizar(id: string): Promise<DatosAutorizacion | undefined> {
+    // Una sola ida y vuelta: la membresía solo se une si la cuenta está activa, y la JASS solo si hay membresía.
+    const { rows } = await this.db.query<FilaUsuario & { m_id: string | null; m_jass_id: string | null; m_perfil: Perfil | null; m_rol: Rol | null; m_asociado_id: string | null; j_estado: string | null }>(
+      `SELECT u.*, m.id AS m_id, m.jass_id AS m_jass_id, m.perfil AS m_perfil, m.rol AS m_rol, m.asociado_id AS m_asociado_id, j.estado AS j_estado
+         FROM usuario u
+         LEFT JOIN membresia m ON m.usuario_id = u.id AND m.estado = 'activa' AND u.estado = 'activo'
+         LEFT JOIN jass j ON j.id = m.jass_id
+        WHERE u.id = $1`,
+      [id],
+    );
+    const f = rows[0];
+    if (!f) return undefined;
+    const membresia =
+      f.m_id === null || f.m_perfil === null
+        ? undefined
+        : aMembresia({ id: f.m_id, usuario_id: f.id, jass_id: f.m_jass_id, perfil: f.m_perfil, rol: f.m_rol, asociado_id: f.m_asociado_id, estado: 'activa' });
+    return { usuario: aUsuario(f), membresia, jassSuspendida: f.j_estado === 'suspendida' };
   }
   async buscarPorId(id: string): Promise<Usuario | undefined> {
     const { rows } = await this.db.query<FilaUsuario>('SELECT * FROM usuario WHERE id = $1', [id]);

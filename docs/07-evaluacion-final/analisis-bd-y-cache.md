@@ -139,6 +139,23 @@ El rendimiento se estancó en unas 450 solicitudes por segundo desde los 1.000 u
 - **Nuevo límite:** con 2.000 usuarios las **dos** máquinas llegan a picos de ~95 % de CPU. El cuello ya no es la base sino el cómputo de las API (incluido `scrypt` en cada ingreso). El siguiente paso es añadir réplicas de la API (escalamiento horizontal), no más bases.
 - **Límites de la medición:** una corrida por escenario; k6 desde una PC en el Perú (la red añade unos 150 ms); la CPU de EC2 es promedio de 5 minutos con monitoreo básico; los minutos del balanceador no coinciden exactamente con los escalones (las dos corridas empezaron en segundos distintos del minuto).
 
+## 10. Portal eficiente (s3b)
+
+**Problema encontrado (revisión del código, 2026-12-07).** Con la réplica, el límite pasó a ser la CPU de las dos API. La causa estaba en el trabajo repetido por solicitud, no en la base:
+
+| Hallazgo | Antes | Después |
+|---|---|---|
+| Una visita al portal | 3 solicitudes (`saldo`, `cuotas`, `pagos`); **cada una** autoriza y arma el estado de cuenta completo (≈48 sentencias SQL) | 1 solicitud `GET /v1/portal/resumen` (≈8 sentencias) |
+| Contexto de seguridad por filas en cada transacción | 3 sentencias (`SET LOCAL ROLE` y dos `set_config`) | 1 sentencia con tres `set_config(…, true)` |
+| Autorización de cada solicitud | 3 consultas (cuenta, membresía activa, JASS) | 1 consulta con `LEFT JOIN`; sigue leyendo la base en cada solicitud, así que una baja o una suspensión se aplica al instante |
+| Conexiones ociosas | Node las cerraba a los 5 s y el balanceador las reutiliza hasta 60 s: causa probable de los pocos 502 | `keepAliveTimeout` 65 s y `headersTimeout` 66 s |
+
+**No se cambió:** el costo de `scrypt` en el ingreso (bajarlo debilita las contraseñas) ni la autorización en caché (retrasaría las bajas). Las rutas `saldo`, `cuotas` y `pagos` siguen disponibles. La interfaz se ve igual: solo cambia la llamada.
+
+**Pruebas (local).** Compilación y lint; 701 pruebas unitarias; 494 de integración contra PostgreSQL 16 (incluidas las de aislamiento por filas y una nueva de autorización: cuenta desactivada, plataforma, JASS suspendida); 5 contra una réplica real y 4 con Redis; 183 de la interfaz.
+
+**Medición en AWS:** pendiente. El guion k6 del portal ahora pide `resumen`, como la interfaz, así que una visita es 1 solicitud en lugar de 3: para comparar con §9 se usan visitas por segundo (iteraciones) y el p95 de la lectura, no las solicitudes por segundo.
+
 ## Flags
 
 **Red Flags:** ninguna.

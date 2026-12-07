@@ -1168,6 +1168,38 @@
       "name": "Portal del asociado",
       "item": [
         {
+          "name": "GET /v1/portal/resumen",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/portal/resumen",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "portal",
+                "resumen"
+              ],
+              "variable": []
+            },
+            "description": "Saldo, cuotas y pagos del propio asociado en una sola respuesta (la que usa la interfaz)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('el estado está declarado en el contrato (200, 401, 403)', () => pm.expect([200, 401, 403]).to.include(pm.response.code));",
+                  "pm.test('responde en menos de 2 s', () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "GET /v1/portal/saldo",
           "request": {
             "method": "GET",

@@ -45,9 +45,7 @@ function montar(perfil: 'personal' | 'asociado', rol: string | null, manejador: 
 }
 
 const portalBase: Manejador = ({ ruta }) =>
-  ruta === '/v1/portal/saldo' ? json(200, { asociado: { nombre: 'Ana Ccori', estado: 'activo' }, saldoCentimos: 0, periodoActual: '2026-11' })
-    : ruta === '/v1/portal/cuotas' ? json(200, { cuotas: [] })
-      : ruta === '/v1/portal/pagos' ? json(200, { pagos: [] }) : undefined;
+  ruta === '/v1/portal/resumen' ? json(200, { asociado: { nombre: 'Ana Ccori', estado: 'activo' }, saldoCentimos: 0, periodoActual: '2026-11', cuotas: [], pagos: [] }) : undefined;
 
 describe('portal — reportar un problema', () => {
   test('tres pasos: qué pasa, a quiénes afecta y el detalle; envía con clave de idempotencia', async () => {

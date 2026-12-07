@@ -420,12 +420,9 @@ export function Portal({ ruta = '/portal' }: { ruta?: string }) {
 function PortalCelular({ ruta }: { ruta: string }) {
   const { api } = useApp();
   const cargar = useCallback(async (): Promise<Datos> => {
-    const [saldo, cuotas, pagos] = await Promise.all([
-      api.solicitar<SaldoPortal>('GET', '/v1/portal/saldo'),
-      api.solicitar<{ cuotas: VistaCuota[] }>('GET', '/v1/portal/cuotas'),
-      api.solicitar<{ pagos: VistaPago[] }>('GET', '/v1/portal/pagos'),
-    ]);
-    return { saldo, cuotas: cuotas.cuotas, pagos: pagos.pagos };
+    // Una sola solicitud (s3b): antes eran tres y la API calculaba el estado de cuenta tres veces.
+    const { cuotas, pagos, ...saldo } = await api.solicitar<SaldoPortal & { cuotas: VistaCuota[]; pagos: VistaPago[] }>('GET', '/v1/portal/resumen');
+    return { saldo, cuotas, pagos };
   }, [api]);
   const { datos, error, prohibido, cargando, recargar } = useCarga(cargar);
   const cargarReportes = useCallback(() => api.solicitar<{ incidencias: Incidencia[] }>('GET', '/v1/incidencias?limite=100').then((r) => r.incidencias), [api]);

@@ -370,6 +370,26 @@ paths:
         '401': { $ref: '#/components/responses/E401' }
         '403': { $ref: '#/components/responses/E403' }
 
+  /v1/portal/resumen:
+    get:
+      tags: [Portal del asociado]
+      operationId: portalResumen
+      summary: Saldo, cuotas y pagos del propio asociado en una sola respuesta (la que usa la interfaz)
+      responses:
+        '200':
+          description: Resumen del portal
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/SaldoPortal' }
+                  - type: object
+                    required: [cuotas, pagos]
+                    properties:
+                      cuotas: { type: array, items: { $ref: '#/components/schemas/VistaCuota' } }
+                      pagos: { type: array, items: { $ref: '#/components/schemas/VistaPago' } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
   /v1/portal/saldo:
     get:
       tags: [Portal del asociado]
