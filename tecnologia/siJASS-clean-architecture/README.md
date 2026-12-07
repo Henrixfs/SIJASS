@@ -97,7 +97,7 @@ npm run asignar-documento -- consejo@ejemplo.pe 23456789 "Nombre"               
 
 ## Caché del listado del padrón (`s2c-cache-padron`, opcional)
 
-Sin `REDIS_URL` la API funciona como siempre. Con ella, `GET /v1/asociados` reutiliza el listado de cada JASS hasta que cambien sus datos o el mes (ADR-018).
+Sin `REDIS_URL` la API funciona como siempre. Con ella, `GET /v1/asociados` reutiliza el listado de cada JASS y el portal (`/v1/portal/*`) el estado de cuenta de cada asociado, hasta que cambien los datos de la JASS o el mes (ADR-018, ADR-022).
 
 ```bash
 docker compose --profile cache up -d --wait          # PostgreSQL y Redis (puerto 6380)

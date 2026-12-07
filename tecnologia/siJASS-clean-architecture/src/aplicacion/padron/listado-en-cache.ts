@@ -5,6 +5,7 @@
  */
 import type { CacheTexto } from '../../dominio/puertos-cache.js';
 import type { ResumenAsociado } from './padron.js';
+import { ReutilizacionEnCache } from './reutilizacion-en-cache.js';
 
 /** Versión del formato guardado: se incrementa si cambia la forma de `ResumenAsociado`. */
 const FORMATO = 'f1';
@@ -22,38 +23,16 @@ function esResumen(valor: unknown): valor is ResumenAsociado {
   return typeof v.saldoCentimos === 'number' && [v.id, v.nombre, v.documento, v.estado, v.acceso].every((x) => typeof x === 'string');
 }
 
-/** `undefined` si no hay nada guardado o lo guardado no se puede interpretar. */
-function interpretar(texto: string | undefined): ResumenAsociado[] | undefined {
-  if (texto === undefined) return undefined;
-  try {
-    const valor: unknown = JSON.parse(texto);
-    return Array.isArray(valor) && valor.every(esResumen) ? valor : undefined;
-  } catch {
-    return undefined;
-  }
-}
+const esListado = (valor: unknown): valor is ResumenAsociado[] => Array.isArray(valor) && valor.every(esResumen);
 
 export class ListadoEnCache {
-  /** Cálculos en marcha por clave: las solicitudes simultáneas comparten el mismo. */
-  private readonly enCurso = new Map<string, Promise<ResumenAsociado[]>>();
+  private readonly reutilizacion: ReutilizacionEnCache<ResumenAsociado[]>;
 
-  constructor(private readonly cache: CacheTexto) {}
-
-  obtener(pedido: PedidoListado, calcular: () => Promise<ResumenAsociado[]>): Promise<ResumenAsociado[]> {
-    const clave = `sijass:padron:${FORMATO}:${pedido.jassId}:${pedido.periodo}:${pedido.marca}`;
-    const pendiente = this.enCurso.get(clave);
-    if (pendiente) return pendiente;
-    const nuevo = this.leerOCalcular(clave, calcular).finally(() => this.enCurso.delete(clave));
-    this.enCurso.set(clave, nuevo);
-    return nuevo;
+  constructor(cache: CacheTexto) {
+    this.reutilizacion = new ReutilizacionEnCache(cache, VENCIMIENTO_PADRON_S, esListado);
   }
 
-  private async leerOCalcular(clave: string, calcular: () => Promise<ResumenAsociado[]>): Promise<ResumenAsociado[]> {
-    // El puerto no debe lanzar; aun así, un fallo de la caché nunca puede hacer fallar la solicitud.
-    const guardado = interpretar(await this.cache.leer(clave).catch(() => undefined));
-    if (guardado) return guardado;
-    const lista = await calcular();
-    await this.cache.guardar(clave, JSON.stringify(lista), VENCIMIENTO_PADRON_S).catch(() => undefined);
-    return lista;
+  obtener(pedido: PedidoListado, calcular: () => Promise<ResumenAsociado[]>): Promise<ResumenAsociado[]> {
+    return this.reutilizacion.obtener(`sijass:padron:${FORMATO}:${pedido.jassId}:${pedido.periodo}:${pedido.marca}`, calcular);
   }
 }

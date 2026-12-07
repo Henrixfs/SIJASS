@@ -32,6 +32,7 @@
 | ADR-019 | Respuesta del asistente redactada con Gemini desde NestJS, verificada contra citas (en la consulta documental) y entregada por etapas | DA10, DA11 | Aceptada (etapa 1 en el prototipo; probada con el servicio real con preguntas ficticias) |
 | ADR-020 | Documentos propios de cada JASS como base completa del asistente, sin vectores; el RAG se aplaza | DA05, DA10 | Aceptada (implementada en el prototipo) |
 | ADR-021 | Réplica de lectura de PostgreSQL en streaming para el portal del asociado, con respaldo en la principal | DA04, DA05 | Aceptada (implementada y desplegada en la demo de AWS) |
+| ADR-022 | Caché opcional del estado de cuenta del portal con la marca de versión del padrón; ElastiCache en la demo | DA05 | Aceptada (implementada en el prototipo) |
 
 ## 2. Detalle
 
@@ -152,6 +153,7 @@
 - **Criterio de reevaluación:** p95 de lectura mayor de 800 ms con la carga real del piloto. Primer candidato: caché de lectura por JASS con invalidación al confirmar cada transacción de esa JASS (válida con una sola réplica).
 - **Consecuencias:** los datos personales no quedan en el disco del dispositivo; la interfaz carga rápido gracias a los estáticos inmutables; el servidor no mantiene estado de caché que invalidar.
 - **Revisión (2026-11-29):** ADR-018 sustituye el punto (4) **solo** para el listado del padrón. Los puntos (1) a (3) siguen vigentes.
+- **Revisión (2026-12-07):** ADR-022 extiende la excepción al estado de cuenta del portal. La objeción a la caché de saldos era el tiempo de vida; con la marca de versión no se muestra un saldo anterior a una escritura confirmada. La caché de la membresía sigue descartada.
 
 ### ADR-017 — Aislamiento entre JASS reforzado en la base con seguridad por filas
 
@@ -167,6 +169,7 @@
 - **Alternativas:** paginar el padrón o calcular los saldos en SQL (no descartadas: reducen el costo sin un componente nuevo, pero cambian el contrato o la consulta); caché en la memoria del proceso (suficiente con una sola instancia; se descarta porque no se comparte entre réplicas); borrar claves desde la aplicación o confiar en un tiempo de vida (descartadas: podrían mostrar un saldo atrasado); cachear la autorización o el portal (descartadas: ADR-016).
 - **Consecuencias:** un componente opcional más que operar y proteger (clave de acceso, sin puerto público, sin guardar en disco, porque almacena nombres, DNI y saldos); cada lectura con caché hace una consulta pequeña para la marca; una tabla nueva que afecte al listado necesita su disparador; las escrituras de una misma JASS se ordenan brevemente al confirmar. Resultados medidos: [análisis de BD y caché](../07-evaluacion-final/analisis-bd-y-cache.md#8-caché-del-listado-del-padrón-adr-018).
 - **Cómo retirarla:** quitar `REDIS_URL`; no hay datos que migrar.
+- **Revisión (2026-12-07):** ADR-022 aplica la misma técnica al portal; la alternativa «cachear el portal» deja de estar descartada. La autorización sigue sin caché.
 
 ### ADR-019 — Respuesta del asistente redactada con Gemini desde NestJS, por etapas
 
@@ -192,6 +195,14 @@
 - **Alternativas:** replicación lógica (descartada: no copia roles, políticas ni esquema); RDS con réplica (descartada para la demo: costo y migrar la base antes de la exposición; es el camino natural para producción); PgBouncer (no hace falta con dos API y pools de 20); leer de la réplica también la autorización o el personal (descartado: una cuenta desactivada debe rechazarse al instante y quien cobra debe ver el saldo nuevo).
 - **Consecuencias:** la réplica es asíncrona: un pago puede tardar milisegundos en verse en el portal. No hay conmutación automática: si cae la principal, las escrituras fallan como antes. La autorización de cada solicitud sigue cargando la principal. Más conexiones abiertas (2 API × 2 pools × `DB_POOL_MAX`).
 - **Cómo retirarla:** quitar `DATABASE_URL_LECTURA` de cada API (sin pérdida de datos) y, en la demo, eliminar el contenedor `sijass-db-replica` de la máquina B y la ranura `sijass_b` de la principal (`SELECT pg_drop_replication_slot('sijass_b')`), para que no retenga WAL.
+
+### ADR-022 — Caché del estado de cuenta del portal y ElastiCache en la demo
+
+- **Contexto:** tras `s3b` la demo atiende 419 visitas al portal por segundo con 2.000 usuarios (p95 1,85 s) y cada visita arma el estado de cuenta en la base aunque nada haya cambiado. La caché del padrón (ADR-018) nunca se activó en un despliegue, así que el criterio C11 solo tenía evidencia local. El 2026-12-07 el usuario pidió activar la caché en el padrón y en el portal.
+- **Decisión:** el estado de cuenta del portal se reutiliza desde Redis con la clave JASS, asociado, mes vigente y la marca `version_padron` de ADR-018, leída antes que los datos en la misma unidad de lectura (réplica con respaldo). Entradas de 10 minutos; se descarta lo guardado si no tiene la forma esperada o no es del asociado pedido. El padrón y el portal comparten el componente de reutilización. En la demo, un ElastiCache `cache.t4g.micro` con cifrado en tránsito, clave de acceso, sin acceso público y abierto solo al grupo de seguridad de las máquinas.
+- **Alternativas:** marca por asociado (descartada: migración y disparadores nuevos para ganar poco); tiempo de vida sin marca (descartada por ADR-016: saldo atrasado); cachear la autorización (descartada: una baja debe surtir efecto al instante); Redis en una de las máquinas (más barato, pero se cae con ella y no es un servicio gestionado); ElastiCache Serverless (descartado: costo mínimo mensual alto).
+- **Consecuencias:** una escritura en la JASS invalida el portal de todos sus asociados; cada visita con caché hace una consulta pequeña para la marca y un viaje a Redis; Redis guarda nombres, DNI y saldos (como ADR-018). La prueba k6 favorece a la caché (recargas cada 1–3 s sin escrituras); una familia real entra pocas veces al mes, así que en uso real la tasa de aciertos será baja. Costo de la demo: alrededor de USD 0,5 al día mientras exista el ElastiCache.
+- **Cómo retirarla:** quitar `REDIS_URL` y borrar el ElastiCache; no hay datos que migrar.
 
 ## 3. Mantenimiento del registro
 
