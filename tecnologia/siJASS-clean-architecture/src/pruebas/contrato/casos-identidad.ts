@@ -83,6 +83,40 @@ export function suiteIdentidad(fabrica: FabricaUnidadDeTrabajoAcceso): void {
       assert.equal(await uow.ejecutar((r) => r.jass.cambiarEstado(crypto.randomUUID(), 'suspendida')), false);
     });
 
+    test('la autorización lee cuenta, membresía activa y estado de la JASS en una sola lectura (s3b)', async () => {
+      const t = await uow.ejecutar((r) => r.usuarios.buscarParaAutorizar(esc.tesoreroA.usuarioId));
+      assert.equal(t?.usuario.id, esc.tesoreroA.usuarioId);
+      assert.equal(t?.membresia?.jassId, esc.jassA);
+      assert.equal(t?.membresia?.estado, 'activa');
+      assert.equal(t?.jassSuspendida, false);
+      assert.equal(await uow.ejecutar((r) => r.usuarios.buscarParaAutorizar(crypto.randomUUID())), undefined);
+
+      const p = await plataforma(e);
+      const dp = await uow.ejecutar((r) => r.usuarios.buscarParaAutorizar(p.usuarioId));
+      assert.equal(dp?.membresia?.perfil, 'plataforma');
+      assert.equal(dp?.membresia?.jassId, null);
+      assert.equal(dp?.jassSuspendida, false);
+      await uow.ejecutar((r) => r.usuarios.cambiarEstado(p.usuarioId, 'inactivo'));
+      const inactiva = await uow.ejecutar((r) => r.usuarios.buscarParaAutorizar(p.usuarioId));
+      assert.equal(inactiva?.usuario.estado, 'inactivo');
+      assert.equal(inactiva?.membresia, undefined, 'una cuenta desactivada no trae membresía');
+
+      const jassId = crypto.randomUUID();
+      const usuarioId = crypto.randomUUID();
+      const base = await uow.ejecutar((r) => r.usuarios.buscarPorId(esc.tesoreroA.usuarioId));
+      assert.ok(base);
+      await uow.ejecutar(async (r) => {
+        await r.jass.crear({ id: jassId, nombre: `Autorizar ${sufijo()}` });
+        await r.usuarios.crear({ ...base, id: usuarioId, documento: nuevoDni(), correo: null });
+        await r.membresias.crear({ id: crypto.randomUUID(), usuarioId, jassId, perfil: 'personal', rol: 'operador', asociadoId: null, estado: 'activa' });
+      });
+      assert.equal((await uow.ejecutar((r) => r.usuarios.buscarParaAutorizar(usuarioId)))?.jassSuspendida, false);
+      await uow.ejecutar((r) => r.jass.cambiarEstado(jassId, 'suspendida'));
+      const suspendida = await uow.ejecutar((r) => r.usuarios.buscarParaAutorizar(usuarioId));
+      assert.equal(suspendida?.jassSuspendida, true);
+      assert.equal(suspendida?.membresia?.jassId, jassId);
+    });
+
     test('el listado de JASS cuenta solo cuentas activas y no trae datos de negocio', async () => {
       const lista = await uow.ejecutar((r) => r.jass.listar());
       const a = lista.find((j) => j.id === esc.jassA);

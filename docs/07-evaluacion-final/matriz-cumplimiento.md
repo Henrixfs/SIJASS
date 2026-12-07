@@ -254,6 +254,15 @@ Réplica de lectura de PostgreSQL para el portal del asociado (`s3a-replica-lect
 | Criterio C08 | Rendimiento ×2 (≈465 → ≈926 solicitudes por segundo) y carga repartida entre las dos máquinas | [Análisis §9](analisis-bd-y-cache.md#9-réplica-de-lectura-adr-021) | Con 2.000 usuarios las dos API llegan a ~95 % de CPU: faltan más réplicas de la API |
 | Criterio C13 | Escenario k6 del portal con cuentas propias, escalones hasta 2.000 usuarios y métricas del balanceador y de EC2 | [Análisis §9](analisis-bd-y-cache.md#9-réplica-de-lectura-adr-021) | p95 de 2,9 s con 2.000 usuarios (meta 800 ms, cumplida hasta ~500); guiones de AWS fuera del repositorio |
 
+## 3.14. Aporte de s3b
+
+Portal eficiente (`s3b-portal-eficiente`): una visita al portal en una solicitud, contexto de seguridad por filas en una sentencia, autorización en una consulta y tiempos de conexión compatibles con el balanceador. Evidencia **local**; la medición en AWS está pendiente.
+
+| Criterio | Aporte | Evidencia | Pendiente visible |
+|---|---|---|---|
+| Criterio C09 | Menos sentencias por solicitud (≈48 → ≈8 por visita al portal; 3 → 1 para el contexto por filas y para la autorización) | [Análisis §10](analisis-bd-y-cache.md#10-portal-eficiente-s3b), pruebas de integración y de contrato | Medir en AWS con 2.000 usuarios |
+| Criterio C13 | El guion k6 del portal pide lo mismo que la interfaz (`portal/resumen`) | [`portal.js`](../../tecnologia/carga/portal.js) | Comparar por visitas por segundo con §3.13 |
+
 ## 4. Brechas y decisiones abiertas
 
 Criterios sin diseño documentado o con tensión con una decisión vigente. Ninguna se resuelve en esta matriz; cada una exige una decisión explícita y, cuando corresponda, una ADR nueva.

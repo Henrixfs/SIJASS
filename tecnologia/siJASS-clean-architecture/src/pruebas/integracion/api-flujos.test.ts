@@ -216,6 +216,11 @@ describe('API — padrón, cuotas, pagos y portal', () => {
     const cuotas = await get('/v1/portal/cuotas', m.token.asociadoA2);
     assert.equal(cuotas.cuerpo.cuotas[0].pendienteCentimos, 1000);
     assert.equal(cuotas.cuerpo.cuotas[0].estado, 'parcial');
+    // s3b: el resumen es exactamente la unión de las tres rutas.
+    const resumen = await get('/v1/portal/resumen', m.token.asociadoA2);
+    assert.equal(resumen.estado, 200);
+    const soloSaldo = (await get('/v1/portal/saldo', m.token.asociadoA2)).cuerpo;
+    assert.deepEqual(resumen.cuerpo, { ...soloSaldo, cuotas: cuotas.cuerpo.cuotas, pagos: pagos.cuerpo.pagos });
 
     const reversa = await post(`/v1/pagos/${pago.cuerpo.id}/reversa`, m.token.tesoreroA, { motivo: 'Error de digitación' });
     assert.equal(reversa.estado, 200);

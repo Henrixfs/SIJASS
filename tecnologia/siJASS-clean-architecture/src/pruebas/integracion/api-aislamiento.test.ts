@@ -72,6 +72,7 @@ describe('API — matriz de aislamiento (cada cuenta × cada ruta × cada recurs
     ...(['A1', 'A2', 'B1', 'inexistente'] as const).map((r) => ({ nombre: `estado de cuenta de ${r}`, ruta: `/v1/asociados/${r === 'inexistente' ? INEXISTENTE : '{' + r + '}'}/estado-de-cuenta`, recurso: r, tipo: 'personal-recurso' as const })),
     { nombre: 'estado de cuenta con identificador mal formado', ruta: '/v1/asociados/no-uuid/estado-de-cuenta', recurso: 'inexistente', tipo: 'personal-recurso' },
     ...(['pagoA1', 'pagoB1', 'inexistente'] as const).map((r) => ({ nombre: `detalle de ${r}`, ruta: `/v1/pagos/${r === 'inexistente' ? INEXISTENTE : '{' + r + '}'}`, recurso: r, tipo: 'personal-recurso' as const })),
+    { nombre: 'portal/resumen', ruta: '/v1/portal/resumen', tipo: 'portal' },
     { nombre: 'portal/saldo', ruta: '/v1/portal/saldo', tipo: 'portal' },
     { nombre: 'portal/cuotas', ruta: '/v1/portal/cuotas', tipo: 'portal' },
     { nombre: 'portal/pagos', ruta: '/v1/portal/pagos', tipo: 'portal' },

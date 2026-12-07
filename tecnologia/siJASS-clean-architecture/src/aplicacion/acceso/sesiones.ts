@@ -305,11 +305,12 @@ export class AutorizarSolicitud {
     const claims = this.d.tokens.verificarAcceso(tokenAcceso, this.d.reloj.ahora());
     if (!claims) throw new ErrorNoAutenticado('token-invalido');
     const resultado = await this.d.unidadDeTrabajo.ejecutar(async (r): Promise<ActorAutenticado | ErrorJassSuspendida | ErrorAccesoDenegado | ErrorNoAutenticado> => {
-      const usuario = await r.usuarios.buscarPorId(claims.usuarioId);
-      if (!usuario) return new ErrorNoAutenticado('token-invalido');
-      const membresia = usuario.estado === 'activo' ? await r.membresias.activaDeUsuario(usuario.id) : undefined;
+      // Una sola lectura por solicitud (`s3b`): cuenta, membresía activa y estado de la JASS.
+      const datos = await r.usuarios.buscarParaAutorizar(claims.usuarioId);
+      if (!datos) return new ErrorNoAutenticado('token-invalido');
+      const { usuario, membresia } = datos;
       if (!membresia) return new ErrorAccesoDenegado('membresia-inactiva');
-      if (await jassSuspendida(r, membresia)) return new ErrorJassSuspendida();
+      if (datos.jassSuspendida) return new ErrorJassSuspendida();
       const comun = { usuarioId: usuario.id, debeCambiarContrasena: usuario.debeCambiarContrasena };
       if (membresia.perfil === 'plataforma') {
         return { ...comun, jassId: null, perfil: 'plataforma', rol: null, asociadoId: null } satisfies ContextoPlataforma;

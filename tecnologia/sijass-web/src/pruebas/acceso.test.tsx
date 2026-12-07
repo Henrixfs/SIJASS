@@ -51,9 +51,7 @@ function como(perfil: 'personal' | 'asociado' | 'plataforma', rol: string | null
     if (r === '/v1/asociados' && m === 'GET') return json(200, { asociados: [] });
     if (r === '/v1/reservorios' && m === 'GET') return json(200, { reservorios: [] });
     if (r === '/v1/auth/logout') return json(204);
-    if (perfil === 'asociado' && r === '/v1/portal/saldo') return json(200, { asociado: { nombre: 'Elena Quispe', estado: 'activo' }, saldoCentimos: 0, periodoActual: '2026-11' });
-    if (perfil === 'asociado' && r === '/v1/portal/cuotas') return json(200, { cuotas: [] });
-    if (perfil === 'asociado' && r === '/v1/portal/pagos') return json(200, { pagos: [] });
+    if (perfil === 'asociado' && r === '/v1/portal/resumen') return json(200, { asociado: { nombre: 'Elena Quispe', estado: 'activo' }, saldoCentimos: 0, periodoActual: '2026-11', cuotas: [], pagos: [] });
     return undefined;
   };
 }

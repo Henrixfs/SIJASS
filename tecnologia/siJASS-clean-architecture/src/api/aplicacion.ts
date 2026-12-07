@@ -39,12 +39,25 @@ function cabecerasSeguras(solicitud: Request, respuesta: Response, siguiente: Ne
 }
 
 /**
+ * Tiempos de conexión compatibles con el balanceador (`s3b`): el ALB mantiene viva una conexión
+ * ociosa 60 s; si Node la cerrara antes (su valor por omisión es 5 s), el ALB podría reutilizar un
+ * socket ya cerrado y responder 502. Node debe esperar más que el ALB, y las cabeceras un poco más.
+ */
+export const TIEMPOS_CONEXION = { keepAliveMs: 65_000, cabecerasMs: 66_000 } as const;
+
+export function ajustarTiemposDeConexion(servidor: { keepAliveTimeout: number; headersTimeout: number }): void {
+  servidor.keepAliveTimeout = TIEMPOS_CONEXION.keepAliveMs;
+  servidor.headersTimeout = TIEMPOS_CONEXION.cabecerasMs;
+}
+
+/**
  * Construye la aplicación NestJS sin ponerla a escuchar (las pruebas HTTP usan `listen(0)`).
  * Los casos de uso llegan ya construidos: el dominio y la aplicación no conocen a Nest.
  */
 export async function crearAplicacion(opciones: OpcionesAplicacion): Promise<INestApplication> {
   const app = await NestFactory.create<NestExpressApplication>(ModuloApi.con(opciones.casos), { logger: ['error', 'warn'], bodyParser: true });
   app.disable('x-powered-by');
+  ajustarTiemposDeConexion(app.getHttpServer());
   if (opciones.confiarEnProxy === true) app.set('trust proxy', 1);
   app.useBodyParser('json', { limit: '100kb' });
   // Fotos de incidencias (s1f) y documentos del asistente (s2e): el cuerpo llega como Buffer; más de 5 MiB responde 413.

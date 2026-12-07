@@ -79,7 +79,7 @@ describe('contrato OpenAPI — estados observados vs declarados', () => {
     await verificar('post', '/v1/pagos/{id}/reversa', `/v1/pagos/${pago.cuerpo.id}/reversa`, { token: T.tesoreroA, cuerpo: { motivo: 'otra' }, esperado: 409 });
     await verificar('post', '/v1/asociados/{id}/baja', `/v1/asociados/${alta.cuerpo.id}/baja`, { token: T.tesoreroA, cuerpo: {}, esperado: 204 });
 
-    for (const ruta of ['saldo', 'cuotas', 'pagos']) {
+    for (const ruta of ['resumen', 'saldo', 'cuotas', 'pagos']) {
       await verificar('get', `/v1/portal/${ruta}`, `/v1/portal/${ruta}`, { token: T.asociadoA1, esperado: 200 });
       await verificar('get', `/v1/portal/${ruta}`, `/v1/portal/${ruta}`, { token: T.tesoreroA, esperado: 403 });
     }

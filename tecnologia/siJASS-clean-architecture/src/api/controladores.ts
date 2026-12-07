@@ -177,6 +177,13 @@ export class CajaController {
 export class PortalController {
   constructor(@Inject(CASOS) private readonly casos: Casos) {}
 
+  /** Todo el portal en una solicitud (s3b): la pantalla ya no pide saldo, cuotas y pagos por separado. */
+  @Get('resumen')
+  async resumen(@ActorActual() actor: ContextoAcceso) {
+    const c = await this.casos.portal.ejecutar(actor);
+    return { asociado: { nombre: c.asociado.nombre, estado: c.asociado.estado }, saldoCentimos: c.saldoCentimos, periodoActual: c.periodoActual, cuotas: c.cuotas, pagos: c.pagos };
+  }
+
   @Get('saldo')
   async saldo(@ActorActual() actor: ContextoAcceso) {
     const c = await this.casos.portal.ejecutar(actor);

@@ -31,6 +31,13 @@ describe('documentación de la API en /docs', () => {
     await sin.app.close();
   });
 
+  test('el servidor espera más que el balanceador antes de cerrar una conexión ociosa (s3b)', () => {
+    const servidor = con.app.getHttpServer() as { keepAliveTimeout: number; headersTimeout: number };
+    assert.equal(servidor.keepAliveTimeout, 65_000);
+    assert.equal(servidor.headersTimeout, 66_000);
+    assert.ok(servidor.headersTimeout > servidor.keepAliveTimeout);
+  });
+
   test('la página carga Swagger UI desde el propio origen, sin sesión y con cabeceras seguras', async () => {
     const r = await fetch(`${con.url}/docs`);
     assert.equal(r.status, 200);

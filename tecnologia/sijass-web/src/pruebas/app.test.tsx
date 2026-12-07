@@ -174,9 +174,7 @@ describe('interfaz — ingreso y guardia por perfil', () => {
   test('el asociado entra al portal y, si abre una ruta del personal, lo redirige sin mostrar nada del personal', async () => {
     const respuestas: Manejador = (_m, r, c, h) =>
       loginAsociado(_m, r, c, h) ??
-      (r === '/v1/portal/saldo' ? json(200, { asociado: { nombre: 'Rosa Quispe', estado: 'activo' }, saldoCentimos: 1500, periodoActual: '2026-11' }) :
-       r === '/v1/portal/cuotas' ? json(200, { cuotas: [] }) :
-       r === '/v1/portal/pagos' ? json(200, { pagos: [] }) : undefined);
+      (r === '/v1/portal/resumen' ? json(200, { asociado: { nombre: 'Rosa Quispe', estado: 'activo' }, saldoCentimos: 1500, periodoActual: '2026-11', cuotas: [], pagos: [] }) : undefined);
     const { usuario, llamadas } = montar(respuestas, `/personal/asociados/${ID}`);
     await ingresar(usuario);
     expect(await screen.findByTestId('nombre-asociado')).toHaveTextContent('Rosa');
@@ -189,11 +187,9 @@ describe('interfaz — ingreso y guardia por perfil', () => {
   });
 
   const portalCompleto = (pagos: unknown[] = []): Manejador => (m, r, c, h) => loginAsociado(m, r, c, h) ??
-    (r === '/v1/portal/saldo' ? json(200, { asociado: { nombre: 'Elena Quispe', estado: 'activo' }, saldoCentimos: 1800, periodoActual: '2026-11' }) :
-     r === '/v1/portal/cuotas' ? json(200, { cuotas: [
+    (r === '/v1/portal/resumen' ? json(200, { asociado: { nombre: 'Elena Quispe', estado: 'activo' }, saldoCentimos: 1800, periodoActual: '2026-11', cuotas: [
        { id: 'c2', periodo: '2026-11', importeCentimos: 1800, pagadoCentimos: 0, pendienteCentimos: 1800, estado: 'pendiente' },
-       { id: 'c1', periodo: '2026-10', importeCentimos: 1800, pagadoCentimos: 1800, pendienteCentimos: 0, estado: 'pagada' }] }) :
-     r === '/v1/portal/pagos' ? json(200, { pagos }) :
+       { id: 'c1', periodo: '2026-10', importeCentimos: 1800, pagadoCentimos: 1800, pendienteCentimos: 0, estado: 'pagada' }], pagos }) :
      r.startsWith('/v1/incidencias') ? json(200, { incidencias: [], siguienteCursor: null }) :
      r === '/v1/auth/logout' ? json(204) : undefined);
   const pagosMuestra = [
@@ -291,8 +287,10 @@ describe('interfaz — ingreso y guardia por perfil', () => {
     const { usuario, llamadas } = montar(portalCompleto(pagosMuestra));
     await ingresar(usuario);
     await screen.findByTestId('saldo');
-    const pedidos = () => llamadas.filter((l) => l.ruta === '/v1/portal/saldo').length;
+    const pedidos = () => llamadas.filter((l) => l.ruta === '/v1/portal/resumen').length;
     const antes = pedidos();
+    // s3b: una sola solicitud de datos por carga, ninguna a las rutas antiguas.
+    expect(llamadas.filter((l) => /^\/v1\/portal\/(saldo|cuotas|pagos)$/.test(l.ruta))).toHaveLength(0);
     await usuario.click(screen.getByRole('button', { name: 'Actualizar' }));
     await waitFor(() => expect(pedidos()).toBe(antes + 1));
   });
@@ -313,8 +311,7 @@ describe('interfaz — ingreso y guardia por perfil', () => {
 
   test('un asociado al día ve «Estás al día» y su saldo a favor se muestra aparte', async () => {
     const { usuario } = montar((_m, r, c, h) => loginAsociado(_m, r, c, h) ??
-      (r === '/v1/portal/saldo' ? json(200, { asociado: { nombre: 'Ana', estado: 'activo' }, saldoCentimos: -250, periodoActual: '2026-11' }) :
-       r === '/v1/portal/cuotas' ? json(200, { cuotas: [] }) : r === '/v1/portal/pagos' ? json(200, { pagos: [] }) : undefined));
+      (r === '/v1/portal/resumen' ? json(200, { asociado: { nombre: 'Ana', estado: 'activo' }, saldoCentimos: -250, periodoActual: '2026-11', cuotas: [], pagos: [] }) : undefined));
     await ingresar(usuario);
     expect(await screen.findByText('Estás al día')).toBeInTheDocument();
     expect(screen.getByTestId('saldo')).toHaveTextContent('S/ 0.00');

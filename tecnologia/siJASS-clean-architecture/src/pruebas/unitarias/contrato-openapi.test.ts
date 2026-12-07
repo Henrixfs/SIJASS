@@ -28,9 +28,9 @@ describe('contrato OpenAPI', () => {
     assert.deepEqual(inexistentes, [], `rutas documentadas que ningún controlador implementa: ${inexistentes.join(', ')}`);
   });
 
-  test('hay 52 operaciones y todas están bajo /v1', () => {
+  test('hay 53 operaciones y todas están bajo /v1', () => {
     const rutas = rutasDelDocumento(doc);
-    assert.equal(rutas.length, 52);
+    assert.equal(rutas.length, 53);
     assert.ok(rutas.every((r) => r.split(' ')[1].startsWith('/v1/')));
   });
 
