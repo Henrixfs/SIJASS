@@ -187,7 +187,55 @@ El rendimiento se estancó en unas 450 solicitudes por segundo desde los 1.000 u
 
 **Advertencia sobre la medición.** En la prueba k6 cada usuario recarga su portal cada 1–3 s y nadie escribe, así que casi todas las visitas salen de Redis. Una familia real entra pocas veces al mes y cualquier cobro en su JASS vuelve a calcular el portal: en uso real la tasa de aciertos será baja. La cifra de AWS mide el techo de la caché, no el beneficio esperado en un piloto.
 
-**Medición en AWS:** pendiente (ElastiCache por crear).
+**Despliegue (2026-12-07, versión `3310974`).** ElastiCache `sijass-demo-cache`: Valkey 9.1, un nodo `cache.t4g.micro`, cifrado en tránsito y en reposo, clave de acceso guardada como parámetro cifrado y escrita solo en `/etc/sijass/api.env` de las dos máquinas, sin acceso público y con el puerto 6379 abierto solo al grupo de seguridad de la aplicación. Las dos API conectan (PING por TLS con clave) y la caché del padrón y la del portal quedan activas.
+
+**Medición en AWS (mismo guion de 2.000 usuarios que §10).** Resultados en `resultados-carga/20261207-192147-portal-2000u/` (fuera del repositorio).
+
+| Medida (2.000 usuarios) | s3b, sin caché (§10) | **s3c, con ElastiCache** |
+|---|---|---|
+| Aciertos de la caché (ElastiCache) | — | **103.524 aciertos y 1.999 fallos (98 %)**: un fallo por usuario, su primera visita |
+| Visitas por segundo (k6) | 419 | 377 |
+| p95 de la lectura (k6, desde el Perú) | 1,85 s | 2,49 s |
+| Fallos | 0,001 % | 0,005 % (5 de 107.521) |
+| p95 de respuesta del servidor por minuto (balanceador) | 0,46 / 0,67 / 1,03 / 1,70 s | 0,27 / 0,81 / 1,07 / 1,72 s |
+| Mediana de respuesta del servidor (balanceador) | 20–35 ms | 16–34 ms |
+| Solicitudes en el minuto más cargado | 36.493 | 36.348 |
+| CPU máxima de A / B (EC2, 5 min) | 65 % / 63 % | 61 % / 49 % |
+| CPU del motor de ElastiCache (máximo) | — | 3 % |
+
+- **Lectura:** la caché funciona (98 % de aciertos, el motor casi ocioso) y quita trabajo a las máquinas, pero **no mejora la latencia**: medida en el servidor, la respuesta es prácticamente la misma escalón por escalón. Tras `s3b` armar el estado de cuenta ya costaba poco (~8 sentencias en la réplica); con caché se cambian por una consulta de la marca, un viaje a Redis por TLS y la validación de lo guardado. La cola de 1,7 s con 2.000 usuarios no está en la lectura de datos: la causa probable es lo que se repite en cada solicitud o se acumula en cada escalón (verificación del token, autorización en la principal y los 500 ingresos con `scrypt` que llegan juntos al subir de escalón), no medido por separado.
+- **Diferencia en k6:** el p95 visto desde el Perú empeoró (2,49 s frente a 1,85 s) aunque el servidor respondió igual; la diferencia está fuera de AWS (red doméstica y CloudFront) y entra en la variación entre corridas. Con una sola corrida por escenario no se puede afirmar que la caché empeore.
+- **Conclusión:** la caché se conserva por lo que sí aporta (C11 con evidencia en un despliegue, menos carga sobre la réplica y la CPU) y porque no empeora el servidor, pero no es la palanca para la meta de 800 ms con 2.000 usuarios; esa pasa por más instancias de la API o por aliviar los ingresos simultáneos. Recordatorio: la prueba favorece a la caché; en uso real la tasa de aciertos será mucho menor.
+- **Costo:** alrededor de USD 0,5 al día mientras exista el ElastiCache; se borra tras la exposición (quitar `REDIS_URL`, eliminar el grupo de replicación, el grupo de subredes, el grupo de seguridad y el parámetro).
+
+## 12. Un proceso por CPU y autorización en una sentencia (s3d)
+
+**Diagnóstico (con los datos de §11).** Con 2.000 usuarios la mediana de respuesta del servidor fue de 16–34 ms, pero el p95 llegó a 1,7 s: las solicitudes no tardan en atenderse, **esperan turno**. La máquina B quedó en 49 % de CPU con dos vCPU, es decir, un núcleo lleno: Node ejecuta el código de un proceso en un solo hilo, así que cada API usaba la mitad de su máquina. La base, la réplica, el ElastiCache (3 %) y la memoria (3,1 GB libres) tenían holgura. Además, cada visita con caché hacía 9 viajes a la base o a Redis, 4 de ellos solo para autorizar (inicio de transacción, rol, contexto y consulta).
+
+**Cambio.**
+- **Un proceso por CPU** (`API_PROCESOS`, por defecto 1; `auto` usa una por CPU): con el módulo `cluster` de Node, varios procesos comparten el puerto; el principal solo supervisa (reemplaza el que cae, detiene todo si uno no logra arrancar o si caen más de 5 en un minuto y reenvía el apagado). Cada proceso tiene sus propios pools, así que `DB_POOL_MAX` se reparte.
+- **Autorización en una sentencia** (excepción a ADR-017): de 4 viajes a 1 por solicitud autenticada.
+
+**Pruebas (local).** Unitarias de configuración y del supervisor (arranque, reemplazo, arranque fallido, apagado, caídas repetidas); integración que compara la sentencia nueva con la lectura en transacción, comprueba que la conexión no queda con rol ni contexto y que una suspensión o una baja se rechazan en la solicitud siguiente; toda la integración usa la sentencia nueva. Con la API real y `API_PROCESOS=2`, al matar un proceso se arrancó otro sin cortar el servicio.
+
+**Despliegue (2026-12-07, antes de fusionar).** A pedido del usuario se midió antes del commit: imagen construida desde la rama (etiqueta de prueba `00005d3d0001`) y desplegada con el mismo guion máquina por máquina; `API_PROCESOS=2` y `DB_POOL_MAX=10` en `/etc/sijass/api.env` de las dos máquinas (copia previa en `api.env.antes-s3d`). Cada máquina quedó con un proceso principal y dos de trabajo, sana en el balanceador. ElastiCache y réplica, como en §11.
+
+**Medición en AWS (mismo guion de 2.000 usuarios que §10 y §11).** Resultados en `resultados-carga/20261207-212210-portal-2000u/` (fuera del repositorio).
+
+| Medida (2.000 usuarios) | s3b (§10) | s3c (§11) | **s3d** |
+|---|---|---|---|
+| Visitas por segundo (k6) | 419 | 377 | **427** |
+| Mediana / p95 de la lectura (k6, desde el Perú) | — / 1,85 s | 0,32 / 2,49 s | **0,21 / 1,56 s** |
+| Fallos | 0,001 % | 0,005 % | **0 %** (0 de 120.943) |
+| p95 del servidor por minuto (balanceador; 500 → 2.000 usuarios) | 0,46 / 0,67 / 1,03 / 1,70 s | 0,27 / 0,81 / 1,07 / 1,72 s | **0,30 / 0,42 / 0,75 / 1,61 s** |
+| Mediana del servidor (balanceador) | 20–35 ms | 16–34 ms | **13–15 ms** |
+| Solicitudes en el minuto más cargado | 36.493 | 36.348 | **41.136** |
+| CPU máxima de A / B (EC2, 5 min) | 65 % / 63 % | 61 % / 49 % | 60 % / 55 % |
+| CPU del contenedor de la API (pico, cada 8 s) | — | — | **177 %** de 200 % |
+
+- **Lectura:** la API ya usa los dos núcleos (picos de 160–177 % frente al techo anterior de 100 %). Con 1.000 y 1.500 usuarios el p95 del servidor baja a 0,42 y 0,75 s: **la meta de 800 ms se cumple hasta 1.500 usuarios** (antes, hasta ~1.000). Más rendimiento (+13 % sobre s3c) y ningún fallo.
+- **Lo que queda con 2.000:** la CPU por contenedor muestra el patrón. En los ~20 s siguientes a cada subida de escalón la máquina llega al 100 % (0 % ocioso), y entre escalones la API baja al 30–60 %. Esos picos son los 500 ingresos nuevos que llegan juntos, cada uno con `scrypt` (p95 del ingreso 2,2 s). La cola de 1,6 s del último minuto sale de esa ráfaga, no de la lectura del portal. La base principal (máx. 42 %) y la réplica (máx. 27 %) tienen holgura.
+- **Conclusión:** el cuello de botella diagnosticado (un núcleo por API) queda resuelto. El siguiente límite es el costo de la ráfaga de ingresos, que en la prueba es artificial (500 inicios de sesión en el mismo instante). Las palancas son una tercera máquina o espaciar los ingresos del guion; bajar el costo de `scrypt` se descarta porque debilita las contraseñas.
 
 ## Flags
 

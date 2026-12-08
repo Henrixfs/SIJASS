@@ -11,6 +11,7 @@ import { GeneradorClavesAleatorio, palabrasDeClaveDeEntorno } from '../infraestr
 import { LimitadorDeIntentosMemoria } from '../infraestructura/limitador-memoria.js';
 import { conectarCacheRedis, type CacheRedis } from '../infraestructura/cache-redis.js';
 import { UnidadDeLecturaConRespaldo } from '../infraestructura/lectura-con-respaldo.js';
+import { AutorizacionPostgres } from '../infraestructura/postgres/acceso-postgres.js';
 import { GeneradorIdsAleatorio, RelojSistema } from '../infraestructura/sistema.js';
 import type { ProveedorLLM } from '../aplicacion/asistente.js';
 import { motivoSinRedaccion, type MotivoSinRedaccion } from '../dominio/asistente/contexto.js';
@@ -68,6 +69,7 @@ export function componer(
   const dependencias: DependenciasAcceso = {
     unidadDeTrabajo: principal,
     unidadDeLectura,
+    autorizacion: new AutorizacionPostgres(pool),
     reloj: new RelojSistema(),
     ids: new GeneradorIdsAleatorio(),
     contrasenas: new ContrasenasScrypt(),

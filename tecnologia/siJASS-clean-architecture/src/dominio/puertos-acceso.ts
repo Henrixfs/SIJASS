@@ -70,6 +70,14 @@ export interface DatosAutorizacion {
   readonly jassSuspendida: boolean;
 }
 
+/**
+ * Lectura de autorización en una sola sentencia, fuera de la unidad de trabajo (s3d, design.md D3):
+ * un viaje a la base en lugar de cuatro. Devuelve lo mismo que `buscarParaAutorizar`.
+ */
+export interface LecturaAutorizacion {
+  buscar(usuarioId: string): Promise<DatosAutorizacion | undefined>;
+}
+
 export interface RepositorioUsuarios {
   /**
    * @throws ErrorConflicto('documento-con-acceso') si ya existe una cuenta con ese documento, en

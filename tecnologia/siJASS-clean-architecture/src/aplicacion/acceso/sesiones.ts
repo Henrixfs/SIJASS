@@ -304,22 +304,21 @@ export class AutorizarSolicitud {
     if (!tokenAcceso) throw new ErrorNoAutenticado('token-invalido');
     const claims = this.d.tokens.verificarAcceso(tokenAcceso, this.d.reloj.ahora());
     if (!claims) throw new ErrorNoAutenticado('token-invalido');
-    const resultado = await this.d.unidadDeTrabajo.ejecutar(async (r): Promise<ActorAutenticado | ErrorJassSuspendida | ErrorAccesoDenegado | ErrorNoAutenticado> => {
-      // Una sola lectura por solicitud (`s3b`): cuenta, membresía activa y estado de la JASS.
-      const datos = await r.usuarios.buscarParaAutorizar(claims.usuarioId);
-      if (!datos) return new ErrorNoAutenticado('token-invalido');
-      const { usuario, membresia } = datos;
-      if (!membresia) return new ErrorAccesoDenegado('membresia-inactiva');
-      if (datos.jassSuspendida) return new ErrorJassSuspendida();
-      const comun = { usuarioId: usuario.id, debeCambiarContrasena: usuario.debeCambiarContrasena };
-      if (membresia.perfil === 'plataforma') {
-        return { ...comun, jassId: null, perfil: 'plataforma', rol: null, asociadoId: null } satisfies ContextoPlataforma;
-      }
-      if (membresia.jassId === null) return new ErrorAccesoDenegado('membresia-sin-jass');
-      return { ...comun, jassId: membresia.jassId, perfil: membresia.perfil, rol: membresia.rol, asociadoId: membresia.asociadoId } satisfies ContextoAcceso;
-    }, { sistema: true });
-    if (resultado instanceof Error) throw resultado;
-    return resultado;
+    // Una sola lectura por solicitud (`s3b`): cuenta, membresía activa y estado de la JASS; con
+    // `autorizacion`, además en un solo viaje a la base (`s3d`). Nunca en caché.
+    const datos = this.d.autorizacion
+      ? await this.d.autorizacion.buscar(claims.usuarioId)
+      : await this.d.unidadDeTrabajo.ejecutar((r) => r.usuarios.buscarParaAutorizar(claims.usuarioId), { sistema: true });
+    if (!datos) throw new ErrorNoAutenticado('token-invalido');
+    const { usuario, membresia } = datos;
+    if (!membresia) throw new ErrorAccesoDenegado('membresia-inactiva');
+    if (datos.jassSuspendida) throw new ErrorJassSuspendida();
+    const comun = { usuarioId: usuario.id, debeCambiarContrasena: usuario.debeCambiarContrasena };
+    if (membresia.perfil === 'plataforma') {
+      return { ...comun, jassId: null, perfil: 'plataforma', rol: null, asociadoId: null } satisfies ContextoPlataforma;
+    }
+    if (membresia.jassId === null) throw new ErrorAccesoDenegado('membresia-sin-jass');
+    return { ...comun, jassId: membresia.jassId, perfil: membresia.perfil, rol: membresia.rol, asociadoId: membresia.asociadoId } satisfies ContextoAcceso;
   }
 }
 

@@ -11,6 +11,7 @@ import type { DecoradorRepositoriosAcceso } from '../../dominio/puertos-acceso.j
 import type { CacheTexto } from '../../dominio/puertos-cache.js';
 import { UnidadDeTrabajoPostgres } from '../../infraestructura/postgres/unidad-de-trabajo-postgres.js';
 import { UnidadDeTrabajoAccesoPostgres } from '../../infraestructura/postgres/unidad-de-trabajo-acceso-postgres.js';
+import { AutorizacionPostgres } from '../../infraestructura/postgres/acceso-postgres.js';
 import { CLAVE, crearEntorno, sembrarEscenario, type Entorno, type Escenario } from '../entorno-acceso.js';
 
 export interface Respuesta {
@@ -40,7 +41,8 @@ export interface Api {
 }
 
 export async function iniciarApi(pool: pg.Pool, decorar?: DecoradorRepositoriosAcceso, corpus?: Corpus, directorioWeb?: string, cache?: CacheTexto, proveedor?: ProveedorLLM): Promise<Api> {
-  const entorno = crearEntorno(new UnidadDeTrabajoAccesoPostgres(pool, decorar), { mediciones: new UnidadDeTrabajoPostgres(pool), corpus, cache, proveedor });
+  // Como en `componer`: la autorización va en una sentencia (s3d), así toda la batería la ejercita.
+  const entorno = crearEntorno(new UnidadDeTrabajoAccesoPostgres(pool, decorar), { mediciones: new UnidadDeTrabajoPostgres(pool), corpus, cache, proveedor, autorizacion: new AutorizacionPostgres(pool) });
   const errores: string[] = [];
   const app = await crearAplicacion({ casos: entorno.casos, registrar: (m) => errores.push(m), directorioWeb });
   await app.listen(0, '127.0.0.1');

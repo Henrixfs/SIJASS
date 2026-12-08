@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { MAX_DIARIO_POR_DEFECTO, MODELO_GEMINI_POR_DEFECTO } from '../infraestructura/proveedor-gemini.js';
 
@@ -34,6 +35,8 @@ export interface ConfiguracionApi {
   readonly databaseUrlLectura: string | undefined;
   /** Conexiones máximas de cada pool, principal y réplica (`DB_POOL_MAX`, por defecto 10). */
   readonly tamanoPool: number;
+  /** Procesos de la API en esta máquina (`API_PROCESOS`: entero o `auto`; por defecto 1; s3d). */
+  readonly procesos: number;
 }
 
 export const TAMANO_POOL_POR_DEFECTO = 10;
@@ -46,6 +49,18 @@ function leerDatabaseUrlLectura(valor: string | undefined): string | undefined {
   const protocolo = URL.canParse(url) ? new URL(url).protocol : '';
   if (protocolo !== 'postgres:' && protocolo !== 'postgresql:') throw new Error('DATABASE_URL_LECTURA inválida: se espera postgres://… o postgresql://…');
   return url;
+}
+
+const PROCESOS_MAXIMO = 32;
+
+/** `auto` = una por CPU disponible; vacío = 1, como antes de `s3d`. */
+export function leerProcesos(valor: string | undefined, cpus: () => number = availableParallelism): number {
+  const texto = (valor ?? '').trim().toLowerCase();
+  if (texto === '') return 1;
+  if (texto === 'auto') return Math.min(Math.max(1, cpus()), PROCESOS_MAXIMO);
+  const n = Number(texto);
+  if (!Number.isInteger(n) || n < 1 || n > PROCESOS_MAXIMO) throw new Error(`API_PROCESOS inválido: entero de 1 a ${PROCESOS_MAXIMO} o «auto».`);
+  return n;
 }
 
 function leerTamanoPool(valor: string | undefined): number {
@@ -112,5 +127,6 @@ export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configu
     llm: leerLlm(env),
     databaseUrlLectura: leerDatabaseUrlLectura(env.DATABASE_URL_LECTURA),
     tamanoPool: leerTamanoPool(env.DB_POOL_MAX),
+    procesos: leerProcesos(env.API_PROCESOS),
   };
 }
