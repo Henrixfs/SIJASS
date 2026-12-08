@@ -13,7 +13,7 @@ import { UnidadDeTrabajoMemoria } from '../infraestructura/memoria.js';
 import { cargarCorpus, DIRECTORIO_CORPUS_EJEMPLO } from '../infraestructura/corpus-archivo.js';
 import type { Corpus } from '../dominio/asistente/corpus.js';
 import { fileURLToPath } from 'node:url';
-import type { LimitadorDeIntentos, RepositoriosAcceso, UnidadDeTrabajoAcceso } from '../dominio/puertos-acceso.js';
+import type { LecturaAutorizacion, LimitadorDeIntentos, RepositoriosAcceso, UnidadDeTrabajoAcceso } from '../dominio/puertos-acceso.js';
 import { ContrasenasScrypt } from '../infraestructura/seguridad/contrasenas-scrypt.js';
 import { TokensHs256 } from '../infraestructura/seguridad/tokens-hs256.js';
 import { GeneradorClavesAleatorio } from '../infraestructura/seguridad/generador-claves.js';
@@ -57,6 +57,8 @@ export function crearEntorno(
     proveedor?: ProveedorLLM;
     /** Réplica de lectura (s3a); sin ella todo va a `unidadDeTrabajo`. */
     unidadDeLectura?: UnidadDeTrabajoAcceso;
+    /** Autorización en una sentencia (s3d); sin ella, dentro de la unidad de trabajo. */
+    autorizacion?: LecturaAutorizacion;
   } = {},
 ): Entorno {
   const reloj = opciones.reloj ?? new RelojFijo(AHORA_PRUEBAS);
@@ -73,6 +75,7 @@ export function crearEntorno(
     cache: opciones.cache,
     extractor: new ExtractorPdf(),
     unidadDeLectura: opciones.unidadDeLectura,
+    autorizacion: opciones.autorizacion,
   };
   return { dependencias, casos: construirCasos(dependencias, opciones.mediciones ?? new UnidadDeTrabajoMemoria(), opciones.corpus ?? cargarCorpus(fileURLToPath(DIRECTORIO_CORPUS_EJEMPLO)), opciones.proveedor), reloj };
 }

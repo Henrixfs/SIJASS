@@ -7,6 +7,7 @@ import type {
   ContextoTransaccion,
   ExtractorTexto,
   GeneradorClaves,
+  LecturaAutorizacion,
   LimitadorDeIntentos,
   RepositoriosAcceso,
   ServicioContrasenas,
@@ -34,6 +35,11 @@ export interface DependenciasAcceso {
    * `unidadDeTrabajo`.
    */
   readonly unidadDeLectura?: UnidadDeTrabajoAcceso;
+  /**
+   * Autorización en una sola sentencia (s3d, design.md D3); sin ella, se lee dentro de la unidad de
+   * trabajo en modo sistema. Ninguna de las dos guarda nada en caché.
+   */
+  readonly autorizacion?: LecturaAutorizacion;
 }
 
 /** La unidad de las lecturas que pueden ir a la réplica; sin réplica, la principal. */

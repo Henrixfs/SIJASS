@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, test } from '../marco.js';
 import { strict as assert } from 'node:assert';
 import { crearProveedor } from '../../api/composicion.js';
-import { leerConfiguracion } from '../../api/config.js';
+import { leerConfiguracion, leerProcesos } from '../../api/config.js';
 import { validarManifiesto, type Corpus } from '../../dominio/asistente/corpus.js';
 import { cargarCorpus, DIRECTORIO_CORPUS_EJEMPLO } from '../../infraestructura/corpus-archivo.js';
 import { ProveedorGemini } from '../../infraestructura/proveedor-gemini.js';
@@ -63,6 +63,18 @@ describe('configuración de la API', () => {
       assert.throws(() => leerConfiguracion({ ...base, DATABASE_URL_LECTURA }), (e: Error) => /DATABASE_URL_LECTURA/.test(e.message) && !e.message.includes('secreta'));
     }
   });
+  test('API_PROCESOS: por defecto 1; entero de 1 a 32 o «auto» (una por CPU) (s3d)', () => {
+    const base = { JWT_SECRET: SECRETO, DATABASE_URL: 'x' };
+    assert.equal(leerConfiguracion({ ...base }).procesos, 1);
+    assert.equal(leerConfiguracion({ ...base, API_PROCESOS: ' ' }).procesos, 1);
+    assert.equal(leerConfiguracion({ ...base, API_PROCESOS: '2' }).procesos, 2);
+    assert.equal(leerConfiguracion({ ...base, API_PROCESOS: '32' }).procesos, 32);
+    assert.equal(leerProcesos('auto', () => 2), 2);
+    assert.equal(leerProcesos(' AUTO ', () => 0), 1, 'nunca menos de uno');
+    assert.equal(leerProcesos('auto', () => 64), 32, 'nunca más del tope');
+    for (const API_PROCESOS of ['0', '33', '-1', '1.5', 'dos']) assert.throws(() => leerConfiguracion({ ...base, API_PROCESOS }), /API_PROCESOS/);
+  });
+
   test('DB_POOL_MAX: por defecto 10; entero de 1 a 200 (s3a)', () => {
     const base = { JWT_SECRET: SECRETO, DATABASE_URL: 'x' };
     assert.equal(leerConfiguracion(base).tamanoPool, 10);

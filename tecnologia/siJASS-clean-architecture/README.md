@@ -116,6 +116,8 @@ docker compose --profile cache down                  # apaga también Redis
 
 Sin `DATABASE_URL_LECTURA` la API funciona como siempre. Con ella, el portal del asociado (saldo, cuotas y pagos) se lee de una réplica de PostgreSQL en transacciones de solo lectura (ADR-021); todo lo demás sigue en `DATABASE_URL`. `DB_POOL_MAX` fija las conexiones de cada pool (por defecto 10, de 1 a 200).
 
+`API_PROCESOS` (`s3d`, opcional) arranca varios procesos de la API en el mismo puerto para usar todas las CPU (por defecto 1; de 1 a 32, o `auto` para uno por CPU). Cada proceso abre sus propios pools: con `API_PROCESOS=2`, `DB_POOL_MAX=10` equivale a las 20 conexiones de un solo proceso.
+
 ```bash
 docker compose up -d --wait
 npm run migrar

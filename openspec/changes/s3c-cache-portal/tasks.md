@@ -9,11 +9,11 @@
 
 ## 2. Demo en AWS
 
-- [ ] 2.1 ElastiCache `cache.t4g.micro` con cifrado en tránsito, clave de acceso y acceso solo desde las máquinas; `REDIS_URL` en las dos sin mostrar la clave.
-- [ ] 2.2 Desplegar y comprobar que el padrón y el portal reutilizan desde ElastiCache.
+- [x] 2.1 ElastiCache `cache.t4g.micro` con cifrado en tránsito, clave de acceso y acceso solo desde las máquinas; `REDIS_URL` en las dos sin mostrar la clave.
+- [x] 2.2 Desplegar y comprobar que el padrón y el portal reutilizan desde ElastiCache.
 
 ## 3. Evidencia
 
-- [ ] 3.1 Lint, compilación, unitarias con cobertura, integración (incluidas réplica y caché) e interfaz.
-- [ ] 3.2 Medir 2.000 usuarios del portal en AWS y documentar con la advertencia de la tasa de aciertos.
-- [ ] 3.3 ADR, análisis de BD, matriz y validación OpenSpec.
+- [x] 3.1 Lint, compilación, unitarias con cobertura, integración (incluidas réplica y caché) e interfaz.
+- [x] 3.2 Medir 2.000 usuarios del portal en AWS y documentar con la advertencia de la tasa de aciertos.
+- [x] 3.3 ADR, análisis de BD, matriz y validación OpenSpec.
